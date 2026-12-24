@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite this software when using IPSART in research."
+title: "IPSART: Interferometric and Polarimetric Synthetic Aperture Radar Tools"
+type: software
+authors:
+  - family-names: Hu
+    given-names: Yinghao
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/Mothanburg/IPSART"

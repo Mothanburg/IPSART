@@ -1,0 +1,90 @@
+name: Build and verify
+on:
+  push:
+    branches: ['**']
+    tags: ['v0.1.0']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        gcc: [12, 13]
+    env:
+      CXX: g++-${{ matrix.gcc }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y "$CXX" libeigen3-dev libvulkan-dev glslang-tools mesa-vulkan-drivers
+          cmake -S . -B build/core -DIPSART_VULKAN=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/core --parallel
+          ctest --test-dir build/core --output-on-failure
+
+  matlab:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        release: [R2024b, latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-12 libeigen3-dev
+          echo CXX=g++-12 >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install eigen3:x64-windows
+          "CMAKE_PREFIX_PATH=$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows" >> $env:GITHUB_ENV
+          "CMAKE_GENERATOR=Visual Studio 17 2022" >> $env:GITHUB_ENV
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: ${{ matrix.release }}
+      - uses: matlab-actions/run-build@v2
+        with:
+          tasks: test cpu
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y libvulkan-dev glslang-tools mesa-vulkan-drivers
+      - if: runner.os == 'Linux'
+        uses: matlab-actions/run-build@v2
+        with:
+          tasks: vulkan package nativePackage
+      - if: runner.os == 'Windows'
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+      - if: runner.os == 'Windows'
+        uses: matlab-actions/run-build@v2
+        with:
+          tasks: compileVulkan nativePackage
+      - uses: actions/upload-artifact@v4
+        if: matrix.release == 'R2024b'
+        with:
+          name: IPSART-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/tags/v0.1.0' && github.event_name == 'push'
+    needs: [native, matlab]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - run: gh release create v0.1.0 dist/* --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

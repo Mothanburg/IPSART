@@ -1,0 +1,68 @@
+#include "core/compute.hpp"
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <random>
+#include <string_view>
+#include <vector>
+
+void require(bool ok) {
+  if (!ok)
+    throw std::runtime_error("Native regression failed");
+}
+template <class T> void test(bool gpu) {
+  using namespace ipsart;
+  auto run = [&](Job j, const std::vector<T> &x) {
+    std::vector<T> expected(j.outputSize());
+    cpu<T>(j, x, expected);
+#ifdef IPSART_VULKAN
+    if (gpu) {
+      std::vector<T> actual(j.outputSize());
+      auto m = vulkan<T>(j, x, actual);
+      require(m.transferBytes == (x.size() + actual.size()) * sizeof(T));
+      for (size_t k = 0; k < actual.size(); ++k)
+        require(std::abs(actual[k] - expected[k]) <
+                (sizeof(T) == 4 ? 1e-4 : 1e-11));
+    }
+#endif
+    return expected;
+  };
+  std::vector<T> ramp(60);
+  for (size_t i = 0; i < ramp.size(); ++i)
+    ramp[i] = T(i);
+  auto mean = run({5, 6, 2, false, 2, 3}, ramp);
+  require(mean ==
+          std::vector<T>({5.5, 7.5, 20.5, 22.5, 35.5, 37.5, 50.5, 52.5}));
+  std::mt19937 rng(42);
+  for (unsigned n : {2u, 3u, 4u}) {
+    Job job{19, 23, n * n, true, n, 4};
+    std::vector<T> x(job.outputSize(), T(2));
+    require(run(job, x) == x);
+    std::generate(x.begin(), x.end(),
+                  [&] { return std::uniform_real_distribution<T>(0, 5)(rng); });
+    x[100] = T(100);
+    auto y = run(job, x);
+    require(y[100] > 10 && y[100] < 100);
+  }
+  try {
+    Job{3, 2, 2, true, 3, 1}.check(12);
+    require(false);
+  } catch (const std::invalid_argument &) {
+  }
+}
+int main(int argc, char **) {
+  try {
+    test<float>(argc > 1);
+    try {
+      test<double>(argc > 1);
+    } catch (const std::runtime_error &e) {
+      if (argc == 1 || std::string_view(e.what()) !=
+                           "No Vulkan compute device supporting FP64")
+        throw;
+      std::cout << "FP64 unavailable, precision rejection verified\n";
+    }
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+}

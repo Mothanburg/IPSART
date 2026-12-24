@@ -38,4 +38,5 @@ bin/
 
 # claude code
 .claude/
-docs/
+/build/
+/dist/

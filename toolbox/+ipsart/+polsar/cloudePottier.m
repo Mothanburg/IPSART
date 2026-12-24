@@ -1,7 +1,15 @@
-function [H,alpha,A] = cloudePottier(m)
+function [H,alpha,A] = cloudePottier(m,backend)
 % Entropy, mean alpha in degrees and anisotropy in the Pauli basis.
 if m.basis=='C', m = m.transform(); end
+if nargin<2, backend = 'matlab'; end
 n = m.dim;
+if ipsart.internal.useCPU(backend)
+    out = ipsart_cpu(m.planes,2,n,1);
+    H = out(:,:,1);
+    alpha = out(:,:,2);
+    A = out(:,:,3);
+    return
+end
 x = reshape(m.array(),[],n,n);
 [h,w,~] = size(m.planes);
 H = zeros(h,w,class(x));

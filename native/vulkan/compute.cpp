@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <vulkan/vulkan.hpp>
 
@@ -12,8 +13,9 @@ namespace {
 struct Buffer {
   vk::UniqueDeviceMemory memory; // destroyed after buffer
   vk::UniqueBuffer buffer;
-  vk::DeviceSize allocated{};
-  Buffer(vk::Device device, vk::PhysicalDevice gpu, size_t bytes) {
+  vk::DeviceSize allocated{}, capacity{};
+  Buffer(vk::Device device, vk::PhysicalDevice gpu, size_t bytes)
+      : capacity(bytes) {
     buffer = device.createBufferUnique(
         {{}, bytes, vk::BufferUsageFlagBits::eStorageBuffer});
     auto requirements = device.getBufferMemoryRequirements(*buffer);
@@ -42,7 +44,11 @@ struct Context {
   vk::UniqueDescriptorSetLayout layout;
   vk::UniquePipelineLayout pipelineLayout;
   vk::UniquePipeline pipeline;
+  std::unique_ptr<Buffer> src, dst;
+  vk::UniqueDescriptorPool descriptors;
+  vk::DescriptorSet set;
   vk::UniqueCommandPool pool;
+  vk::UniqueCommandBuffer command;
 
   explicit Context(bool fp64) {
     instance = vk::createInstanceUnique(vk::InstanceCreateInfo{});
@@ -89,8 +95,14 @@ struct Context {
     vk::ComputePipelineCreateInfo compute({}, {{}, stage, *shader, "main"},
                                           *pipelineLayout);
     pipeline = device->createComputePipelineUnique({}, compute).value;
+    vk::DescriptorPoolSize size(storage, 2);
+    descriptors = device->createDescriptorPoolUnique({{}, 1, size});
+    set = device->allocateDescriptorSets({*descriptors, *layout}).front();
     pool = device->createCommandPoolUnique(
-        {vk::CommandPoolCreateFlagBits::eTransient, family});
+        {vk::CommandPoolCreateFlagBits::eResetCommandBuffer, family});
+    auto commands = device->allocateCommandBuffersUnique(
+        {*pool, vk::CommandBufferLevel::ePrimary, 1});
+    command = std::move(commands.front());
   }
 
   Metrics execute(Job j, std::span<const std::byte> x, std::span<std::byte> y) {
@@ -104,26 +116,29 @@ struct Context {
         gz > limits.maxComputeWorkGroupCount[2])
       throw std::runtime_error(
           "Vulkan limits exceeded. Reduce tile or plane count.");
-    Buffer src(*device, gpu, x.size()), dst(*device, gpu, y.size());
+    auto cmd = *command;
+    cmd.reset();
+    if (!src || x.size() > src->capacity || y.size() > dst->capacity) {
+      auto input = std::make_unique<Buffer>(
+          *device, gpu, std::max(x.size(), src ? size_t(src->capacity) : 0));
+      auto output = std::make_unique<Buffer>(
+          *device, gpu, std::max(y.size(), dst ? size_t(dst->capacity) : 0));
+      auto storage = vk::DescriptorType::eStorageBuffer;
+      vk::DescriptorBufferInfo in(*input->buffer, 0, input->capacity),
+          out(*output->buffer, 0, output->capacity);
+      std::array<vk::WriteDescriptorSet, 2> writes{
+          {{set, 0, 0, 1, storage, nullptr, &in},
+           {set, 1, 0, 1, storage, nullptr, &out}}};
+      device->updateDescriptorSets(writes, {});
+      src = std::move(input);
+      dst = std::move(output);
+    }
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
-    std::memcpy(device->mapMemory(*src.memory, 0, x.size()), x.data(),
+    std::memcpy(device->mapMemory(*src->memory, 0, x.size()), x.data(),
                 x.size());
-    device->unmapMemory(*src.memory);
+    device->unmapMemory(*src->memory);
     auto upload = Clock::now() - start;
-    auto storage = vk::DescriptorType::eStorageBuffer;
-    vk::DescriptorPoolSize size(storage, 2);
-    auto descriptors = device->createDescriptorPoolUnique({{}, 1, size});
-    auto set = device->allocateDescriptorSets({*descriptors, *layout}).front();
-    vk::DescriptorBufferInfo in(*src.buffer, 0, x.size()),
-        out(*dst.buffer, 0, y.size());
-    std::array<vk::WriteDescriptorSet, 2> writes{
-        {{set, 0, 0, 1, storage, nullptr, &in},
-         {set, 1, 0, 1, storage, nullptr, &out}}};
-    device->updateDescriptorSets(writes, {});
-    auto commands = device->allocateCommandBuffersUnique(
-        {*pool, vk::CommandBufferLevel::ePrimary, 1});
-    auto cmd = *commands.front();
     cmd.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
     auto bind = vk::PipelineBindPoint::eCompute;
     cmd.bindPipeline(bind, *pipeline);
@@ -143,12 +158,18 @@ struct Context {
     queue.submit(submit);
     queue.waitIdle();
     start = Clock::now();
-    std::memcpy(y.data(), device->mapMemory(*dst.memory, 0, y.size()),
+    std::memcpy(y.data(), device->mapMemory(*dst->memory, 0, y.size()),
                 y.size());
-    device->unmapMemory(*dst.memory);
+    device->unmapMemory(*dst->memory);
+    auto props = gpu.getProperties();
     return {
         std::chrono::duration<double>(upload + (Clock::now() - start)).count(),
-        src.allocated + dst.allocated, x.size() + y.size()};
+        src->allocated + dst->allocated,
+        x.size() + y.size(),
+        props.deviceName.data(),
+        props.driverVersion,
+        props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu ||
+            props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu};
   }
 };
 } // namespace

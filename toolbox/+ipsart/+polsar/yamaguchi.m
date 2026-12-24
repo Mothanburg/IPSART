@@ -1,4 +1,5 @@
-function [surface,dbl,volume,helix] = yamaguchi(m)
+function [surface,dbl,volume,helix] = yamaguchi(m,backend)
 % Rotated four-component model with extended volume scattering.
-[surface,dbl,volume,helix] = ipsart.internal.fourPower(m,false);
+if nargin<2, backend = 'matlab'; end
+[surface,dbl,volume,helix] = ipsart.internal.fourPower(m,false,backend);
 end

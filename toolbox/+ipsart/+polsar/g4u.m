@@ -1,4 +1,5 @@
-function [surface,dbl,volume,helix] = g4u(m)
+function [surface,dbl,volume,helix] = g4u(m,backend)
 % General four-component decomposition with unitary transformation.
-[surface,dbl,volume,helix] = ipsart.internal.fourPower(m,true);
+if nargin<2, backend = 'matlab'; end
+[surface,dbl,volume,helix] = ipsart.internal.fourPower(m,true,backend);
 end

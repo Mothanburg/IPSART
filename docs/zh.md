@@ -23,4 +23,4 @@ F = ipsart.polsar.refinedLee(T,6);
 
 ## 后端与验证
 
-多视与 Refined Lee 支持 matlab、cpu、vulkan、auto。自动模式初始使用 MATLAB。只有数值验证通过且端到端速度达到最快 CPU 路径的 1.5 倍，才会自动选择 Vulkan。参见[构建说明](native.md)和[实测数据格式](validation.md)。
+多视与 Refined Lee 支持 matlab、cpu、vulkan、auto。自动模式初始使用 MATLAB。Vulkan 目前为实验性后端。只有实体设备数值验证通过且端到端速度达到最快 CPU 路径的 1.5 倍，才会自动选择 Vulkan。参见[构建说明](native.md)和[实测数据格式](validation.md)。

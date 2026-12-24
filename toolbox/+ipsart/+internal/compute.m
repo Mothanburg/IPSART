@@ -18,7 +18,7 @@ sz = floor([h w]./stride);
 assert(all(sz>0),'Look window exceeds image.');
 out = zeros([sz p],class(x));
 stats = struct('backend',backend,'key',key,'transferSeconds',0,'deviceBytes',0,...
-    'transferBytes',0,'tileBytes',0);
+    'transferBytes',0,'tileBytes',0,'device','','driver',0,'physical',false);
 step = max(1,floor(tile./stride));
 for c = 1:step(2):sz(2)
     for r = 1:step(1):sz(1)
@@ -36,7 +36,10 @@ for c = 1:step(2):sz(2)
                 y = reshape(mean(mean(a,1),3),[count p]);
             end
         else
-            [y,info] = feval(native,block,double(lee),args(1),args(2));
+            [y,info,device] = feval(native,block,double(lee),args(1),args(2));
+            stats.device = device;
+            stats.driver = info(4);
+            stats.physical = logical(info(5));
             stats.transferSeconds = stats.transferSeconds+info(1);
             stats.deviceBytes = max(stats.deviceBytes,info(2));
             stats.transferBytes = stats.transferBytes+info(3);

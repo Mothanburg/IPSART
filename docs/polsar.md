@@ -12,7 +12,7 @@ Use the scattering-vector conventions of [Cloude and Pottier](https://doi.org/10
 | 3 | HH, (HV + VH)/√2, VV | HH + VV, HH − VV, HV + VH |
 | 4 | HH, HV, VH, VV | HH + VV, HH − VV, HV + VH, i(HV − VH) |
 
-For three inputs to C3 or T3, VH equals HV. With four inputs to C3 the antisymmetric component is discarded. The C2 to T2 transform assumes co-polarized HH/VV. A C2 constructed from another pair must stay in its original channel basis.
+For three inputs to C3 or T3, VH equals HV. With four inputs to C3 the antisymmetric component is discarded. The C2 to T2 transform assumes co-polarized HH/VV. A C2 constructed from another pair must stay in its original channel basis. Specify the ordered channel names as in `ipsart.polsar.fromChannels('C2',vv,vh,{'VV','VH'})` or `ipsart.polsar.C2(a,{'VV','VH'})`. The default is HH,VV. Inspect `m.channels` after filtering or multilooking. Only that ordered default supports T2 or Cloude–Pottier.
 
 ```matlab
 C = ipsart.polsar.fromChannels('C4',1,2i,3,4);
@@ -30,7 +30,17 @@ Array order is height × width × n × n, including singleton rows and columns. 
 
 [Multilooking background](https://doi.org/10.1109/36.135814). Each complete block of R × C pixels yields its arithmetic mean, anchored at (1,1). Trailing remainders are discarded. An oversized block errors. Complex arrays are averaged coherently. For incoherent looks, first form outer products or intensities.
 
-[Lee et al.](https://doi.org/10.1109/36.789635) motivate common span-driven filtering. In a replicated 7 × 7 window compare opposing 3 × 3 span means centered two steps from the pixel. Choose the largest absolute difference along row, column, main diagonal or other diagonal, in that tie order. Use the half-window whose mean is closest to the central subwindow, choosing the positive side on a tie. Include the center line, giving 28 samples. Floating-point rounding near direction ties can change the selected half.
+[Lee et al.](https://doi.org/10.1109/36.789635) motivate common span-driven filtering. In a replicated 7 × 7 window compare opposing 3 × 3 span means centered two steps from the pixel. Choose the largest absolute difference along row, column, main diagonal or other diagonal, in that tie order. Use the half-window whose mean is closest to the central subwindow, choosing the positive side on a tie. Include the center line, giving 28 samples. Accumulate in input precision with row index varying fastest. Differences within 32 machine epsilons times the largest absolute central or opposing sum are ties. Variance accumulation subtracts the center pixel before computing the first two moments.
+
+```matlab
+[direction,gradient] = ipsart.polsar.leeDirection(T.span());
+[mu,V] = ipsart.polsar.leeStatistics(T.span(),direction);
+gain = ipsart.polsar.leeWeight(mu,V,6);
+local = ipsart.polsar.leeStatistics(T.planes,direction);
+F = T.withPlanes(local+gain.*(T.planes-local));
+```
+
+Direction codes 1–4 correspond to positive row, column, main diagonal and negative-row positive-column. Add four for the reverse direction. Gradient is the absolute difference of the two 3 × 3 sums.
 
 Let μ and V be the span mean and sample variance (denominator 27) there. For supplied positive integer looks L use b = max(0, (L − μ²/V)/(L + 1)), taking zero for V = 0. For every plane P return mean(P) + b(P − mean(P)) with the same direction and gain. This variant takes known looks and uses four absolute differences. It does not estimate the noise from the lowest-variance subwindows.
 
@@ -46,7 +56,7 @@ The three models take C3 or T3. Return surface, double bounce, volume, then heli
 - [Rotated Yamaguchi](https://doi.org/10.1109/TGRS.2010.2099124) uses the [extended volume](https://doi.org/10.1109/LGRS.2011.2162935) variant. Rotate coordinates 2 and 3 by half of atan2(2 Re T₂₃,T₂₂ − T₃₃), putting the larger diagonal first. Denote rotated diagonals by a,b,c, and off-diagonals 12 and 13 by p,q. Helix h = 2|Im T₂₃|, reset to zero if h > 2c. Select the dipole branch if a > b − h/2. Start correlation z = p.
 - [G4U](https://doi.org/10.1109/TGRS.2012.2212446) uses the equivalent rotated correlation sum z = p + q and dipole criterion a − b + 7c/8 + h/16 > 0. See [algorithm diagram 3.37](https://backend.orbit.dtu.dk/ws/portalfiles/portal/246160289/Chapter_3.pdf#page=53).
 
-For both four-component models classify (a + b − 2 Re p)/(a + b + 2 Re p) against ±2 dB using cross multiplication. The balanced dipole case including the thresholds uses V = 2(2c − h). Outside that interval use V = 15(2c − h)/8 and adjust z by −V/6 below or +V/6 above. The non-dipole branch uses V = 15(2c − h)/16. Cap V at span − h. Let S = a − V/2 for dipoles and a otherwise, D = span − V − h − S. For dipoles with 2a + h > span use surface S + |z|²/S, otherwise S − |z|²/D. Skip corrections with nonpositive denominators, clamp surface to the remaining power, and assign the balance to double bounce.
+For both four-component models classify (a + b − 2 Re p)/(a + b + 2 Re p) against ±2 dB using cross multiplication. Treat values within 16 machine epsilons times the larger co-pol power of a threshold as balanced. The balanced dipole case including the thresholds uses V = 2(2c − h). Outside that interval use V = 15(2c − h)/8 and adjust z by −V/6 below or +V/6 above. The non-dipole branch uses V = 15(2c − h)/16. Cap V at span − h. Let S = a − V/2 for dipoles and a otherwise, D = span − V − h − S. For dipoles with 2a + h > span use surface S + |z|²/S, otherwise S − |z|²/D. Skip corrections with nonpositive denominators, clamp surface to the remaining power, and assign the balance to double bounce.
 
 ## Experimental
 

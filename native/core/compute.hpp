@@ -5,6 +5,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <string>
 
 namespace ipsart {
 template <class T>
@@ -31,7 +32,14 @@ struct Job {
 struct Metrics {
   double transferSeconds{};
   uint64_t deviceBytes{}, transferBytes{};
+  std::string device;
+  uint32_t driver{};
+  bool physical{};
 };
+
+enum class Model : uint32_t { Cloude = 2, Yamaguchi, G4U };
+template <Sample T>
+void decompose(Model, uint32_t, std::span<const T>, std::span<T>);
 
 template <Sample T> Metrics cpu(Job, std::span<const T>, std::span<T>);
 template <Sample T> Metrics vulkan(Job, std::span<const T>, std::span<T>);

@@ -36,15 +36,18 @@ template <Sample T> void filter(Job j, std::span<const T> x, std::span<T> y) {
     for (int k : std::views::iota(0, 4)) {
       T plus = box(2 * dr[k], 2 * dc[k]), minus = box(-2 * dr[k], -2 * dc[k]);
       T gradient = std::abs(plus - minus);
-      if (gradient > best) {
+      T tol = 32 * std::numeric_limits<T>::epsilon() *
+              std::max({std::abs(center), std::abs(plus), std::abs(minus)});
+      if (k == 0 || gradient > best + tol) {
         best = gradient;
-        int side = std::abs(plus - center) > std::abs(minus - center) ? -1 : 1;
+        int side =
+            std::abs(plus - center) > std::abs(minus - center) + tol ? -1 : 1;
         dy = side * dr[k];
         dx = side * dc[k];
       }
     }
     std::array<T, 16> sums{};
-    T sum{}, sq{};
+    T sum{}, diff{}, sq{};
     for (int c = -3; c <= 3; ++c)
       for (int r = -3; r <= 3; ++r) {
         if (r * dy + c * dx < 0)
@@ -52,11 +55,13 @@ template <Sample T> void filter(Job j, std::span<const T> x, std::span<T> y) {
         auto index = at(r, c);
         T s = power[index];
         sum += s;
-        sq += s * s;
+        T delta = s - power[i];
+        diff += delta;
+        sq += delta * delta;
         for (uint32_t k = 0; k < j.planes; ++k)
           sums[k] += x[index + k * pixels];
       }
-    T mu = sum / 28, variance = (sq - 28 * mu * mu) / 27;
+    T mu = sum / 28, variance = (sq - diff * (diff / 28)) / 27;
     T gain = variance > 0
                  ? std::max(T(0), (looks - mu * mu / variance) / (looks + 1))
                  : 0;

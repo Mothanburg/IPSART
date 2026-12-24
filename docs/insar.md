@@ -8,10 +8,10 @@ ref = randn(100)+1i*randn(100);
 sec = circshift(ref,[2 -3])*exp(-0.6i);
 p = ipsart.insar.controlPoints(ref,16,16);
 [d,q,score] = ipsart.insar.coarseOffsets(ref,sec,p,8,6);
-fine = ipsart.insar.fineOffsets(d,score);
+[fine,peak] = ipsart.insar.dftOffsets(ref,sec,p,d,8);
 keep = ipsart.insar.inliers(fine,q);
 model = ipsart.insar.fitOffsets(p(keep,:),fine(keep,:),1);
-[aligned,delta] = ipsart.insar.resample(sec,model,size(ref));
+[aligned,delta] = ipsart.insar.resample(sec,model,size(ref),'sinc');
 z = ipsart.insar.interferogram(ref,aligned);
 flat = ipsart.insar.removePhase(z,0.6);
 gamma = ipsart.insar.coherence(ref,aligned,[7 7],0.6);
@@ -20,12 +20,14 @@ filtered = ipsart.insar.goldstein(flat,0.5,32);
 
 ## Registration
 
-[Subpixel registration background](https://doi.org/10.1364/OL.33.000156). This implementation uses local normalized correlation and parabolic refinement. The cited Fourier method provides an alternative for comparing subpixel accuracy.
+[Subpixel registration background](https://doi.org/10.1364/OL.33.000156). Integer matching uses normalized amplitude correlation. For coherent complex chips, `dftOffsets(ref,sec,points,coarse,radius,upsample)` removes the chip means and applies a separable Hann taper. It evaluates the inverse DFT of FFT(secondary) × conj(FFT(reference)) on a ±1 pixel neighborhood of the coarse peak. The default upsampling factor is 50. The second output is the normalized peak magnitude. Invalid or constant chips give NaN. Local phase ramps, decorrelation and small chips can bias this estimate. Use `fineOffsets(d,score)` for the amplitude-only parabola.
 
 1. On a regular grid retain centers with nonconstant 3 × 3 amplitude. Set margin ≥ chip radius + search radius. Out-of-support and constant chips produce NaN displacements.
 2. For each integer displacement maximize the dot product of mean-removed amplitude chips divided by the product of their norms. Inspect the returned score cube before accepting peaks. For adjacent scores l,m,r the fractional correction is (l − r)/(2(l − 2m + r)). Flat or search-boundary peaks retain their integer coordinate.
 3. By default require score ≥ 0.3 and componentwise distance to the median ≤ max(0.25, 3.5 × 1.4826 MAD). This global screen assumes modest spatial variation. Substitute your own mask for strong gradients.
 4. Fit a constant, affine or quadratic model by least squares on centered, standardized row and column coordinates. Rank deficiency errors. The quadratic design adds row², column² and their product. Resampling evaluates the secondary at (row + Δrow, column + Δcolumn) with bilinear complex interpolation. Outside support is NaN. For strongly varying carrier phase, remove the carrier first or supply another interpolator.
+
+For [windowed sinc interpolation](https://doi.org/10.1109/36.739168), pass `'sinc'` as the fourth argument and optionally a positive integer half-width (default 8) as the fifth. Each axis uses sinc(d) × (1 + cos(πd/radius))/2. Drop taps beyond the image and normalize remaining weights separately in each axis. Exterior query coordinates stay NaN. Interpolate real and imaginary components with identical weights.
 
 ## ECEF geometry
 
@@ -53,6 +55,12 @@ xyz = ipsart.geometry.groundPoint(primary,time(1),R(1),seed);
 ```
 
 The grid uses t = t₀ + (row − 1)/PRF, R = R₀ + (column − 1)c/(2 fₛ), c = 299792458 m/s. Pass matching time and slant-range grids. Returned points are N × 3 in column-major pixel order. Use small regions for per-pixel solves.
+
+### Sampled reference phase
+
+Use `samples = ipsart.geometry.samplePhase(primary,secondary,times,ranges,seed,lambda)` for the Cartesian product of time and range vectors. The output includes ECEF points and secondary epochs. Fit the unwrapped phase in radians with `[model,training] = ipsart.geometry.fitPhase(samples)`. The model uses all 21 monomials of total degree at most five, centered and scaled to the sampled extents. Rank-deficient samples are rejected. Start with at least six distinct coordinates per axis.
+
+Use different positions for `[phase,held] = ipsart.geometry.evaluatePhase(model,time,range,reference)`. Inspect `held.error`, `held.rmse` and `held.maxAbs`. Omit the last argument and second output for prediction alone. Avoid extrapolation and reduce the fitted area if independent errors are too large. See [geometryExample](../examples/geometryExample.m).
 
 ## Interferogram, coherence and filtering
 

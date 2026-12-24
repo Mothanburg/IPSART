@@ -1,6 +1,14 @@
-function [surface,dbl,volume,helix] = fourPower(m,general)
+function [surface,dbl,volume,helix] = fourPower(m,general,backend)
 assert(m.dim==3,'Expected C3 or T3.');
 if m.basis=='C', m = m.transform(); end
+if ipsart.internal.useCPU(backend)
+    out = ipsart_cpu(m.planes,3+double(general),3,1);
+    surface = out(:,:,1);
+    dbl = out(:,:,2);
+    volume = out(:,:,3);
+    helix = out(:,:,4);
+    return
+end
 a = m.component(1,1);
 b = m.component(2,2);
 c = m.component(3,3);
@@ -26,8 +34,10 @@ end
 % Compare the VV/HH power ratio in linear units, avoiding log(0).
 vv = a+b-2*real(p);
 hh = a+b+2*real(p);
-low = dipole & vv<hh*10^(-0.2);
-high = dipole & vv>hh*10^0.2;
+% Include exact thresholds despite rotation and ratio roundoff.
+tol = 16*eps(class(a))*max(abs(vv),abs(hh));
+low = dipole & vv<hh*10^(-0.2)-tol;
+high = dipole & vv>hh*10^0.2+tol;
 v = 2*c-helix;
 volume = 2*v;
 volume(low|high) = (15/8)*v(low|high);

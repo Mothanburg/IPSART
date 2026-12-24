@@ -9,6 +9,8 @@ From a source checkout run `buildtool test`. To see the optional fixture as an i
 | Differential | Both floating precisions, complex and matrix images, 2–4 channels, uneven tiles and halo seams. Native tests compare directly to CPU. MATLAB compares each loaded module to the portable functions. |
 | Real acquisition | Set IPSART_SCENE to a trusted MAT file. Without a supplied scene the real-data test is skipped. |
 
+Module tests write [JUnit XML](https://www.mathworks.com/help/matlab/ref/matlab.unittest.plugins.xmlplugin-class.html) under `build/`. See [public scene results](scenes.md) for reproducible acquired data. The optional MAT fixture below additionally exercises orbit and registration paths.
+
 ## Scene fixture
 
 Use `result = realScene(file)` with `toolbox` and `tests` on the path. The two experiments may use separate calibrated acquisitions in one MAT file. Provide the following variables.
@@ -24,15 +26,15 @@ Use `result = realScene(file)` with `toolbox` and `tests` on the path. The two e
 
 The experiment checks entropy, energy balance and coherence bounds. It returns powers, offset model, phase, flattened and filtered interferograms, and complex coherence. Record sensor, acquisition identifiers, calibration, region, reference control points, residuals and differences against independent products with your results. Physical bounds alone cannot establish geolocation or classification accuracy.
 
-## Local observations
+## Development measurements
 
-GCC 12.4 without OpenMP and GCC 13.3 with OpenMP passed CPU and Mesa software Vulkan tests on Linux. A CPU-only debug build also passed. Octave 8.4 loaded locally compiled Octave MEX adapters. The source tests and generated fixture passed there. These runs do not establish MATLAB ABI compatibility or physical GPU performance.
+On Linux with Octave 8.4, GCC 12/13 and Mesa llvmpipe, CPU-only CTest without OpenMP and combined OpenMP CPU and Vulkan CTest passed. Portable, CPU-only and combined Octave MEX regressions passed. These results leave MATLAB ABI, Windows and physical GPU verification open.
 
-One exploratory 256 × 256 FP32 C3 run using the example in [native.md](native.md), five timed repetitions and GCC 13, gave the following warmed medians. The MATLAB-language column was run under Octave.
+| Deterministic check | Observed | Limit |
+|---|---:|---:|
+| DFT RMS displacement, band-limited 128 × 128 complex texture, 49 × 49 chips, three shifts | 0.01291 px | <0.05 px |
+| Hann sinc, half-width 8, maximum relative amplitude error | 1.68e−4 | <0.002 |
+| Same sinusoid, maximum phase error | 8.37e−5 rad | <0.002 rad |
+| Fifth-degree phase fit, 56 training and 12 independent points, maximum held-out error | 1.17e−7 rad | <0.01 rad |
 
-| Operation | Portable ms | CPU ms | Software Vulkan ms | Relative max error vs portable, Vulkan |
-|---|---:|---:|---:|---:|
-| 2 × 2 multilook | 3.23 | 1.86 | 2.07 | 6.6e−8 |
-| Lee, L = 4 | 48.61 | 2.94 | 12.18 | 3.33e−6 |
-
-Lee used 4,718,592 bytes of Vulkan buffers with approximately 0.63 ms of host transfers. Both choices remained CPU. Rerun on the target machine. For the physical GPU job provision a trusted runner labelled `ipsart-gpu` with MATLAB, Eigen, CMake, Vulkan SDK and vulkaninfo. Select only physical ICDs. Dispatch from the default branch. The job saves the device summary, MATLAB version and benchmark report.
+The local software benchmark exercised both precisions and C2, C3, C4 at 64 and 256 pixels per side with two timed calls per case. The selected device was llvmpipe (LLVM 20.1.2, 256 bits), raw driver version 104865800. In the 256 × 256 double C4 Lee case the median full-call times were 131.44 ms portable, 10.94 ms CPU and 20.79 ms software Vulkan. Both native results matched the reference exactly on this input. Timings depend on system load and tile size. See the [hardware procedure](native.md).

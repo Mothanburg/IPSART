@@ -30,14 +30,19 @@ for k = 1:2
         errors(j) = double(delta)/max(realmin,double(max(abs(reference(:)))));
         times(j) = median(elapsed);
         bytes = 4+4*isa(reference,'double');
-        record = struct('seconds',times(j),'relativeMaxError',errors(j),...
+        record = struct('device',stats.device,'driver',stats.driver,'physical',stats.physical,...
+            'precision',class(reference),'shape',size(m.planes),'seconds',times(j),'relativeMaxError',errors(j),...
             'maxError',double(delta),'transferSeconds',median(transfer),...
             'transferBytes',stats.transferBytes,'deviceBytes',stats.deviceBytes,...
             'tileBytes',stats.tileBytes,'arrayBytes',bytes*(numel(m.planes)+numel(y.planes)));
         report.(ops{k}).(b) = record;
         fprintf('%s %s %.6g s, relative max error %.3g\n',ops{k},b,times(j),errors(j));
     end
-    choice = ipsart.internal.profile(stats.key,times,errors,tolerance);
+    eligible = times;
+    if ~stats.physical, eligible(3) = inf; end
+    choice = ipsart.internal.profile(stats.key,eligible,errors,tolerance);
+    report.(ops{k}).valid = all(isfinite(errors) & errors<=tolerance);
+    report.(ops{k}).tolerance = tolerance;
     report.(ops{k}).auto = choice;
     report.(ops{k}).speedup = min(times(1:2))/times(3);
     fprintf('auto = %s, Vulkan speedup %.3gx\n',choice,report.(ops{k}).speedup);

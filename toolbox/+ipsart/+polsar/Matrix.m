@@ -4,9 +4,10 @@ classdef Matrix
         planes
         dim
         basis
+        channels
     end
     methods
-        function obj = Matrix(a,n,basis)
+        function obj = Matrix(a,n,basis,channels)
             ipsart.internal.image(a,4);
             [h,w,p,q] = size(a);
             if p~=n || q~=n
@@ -15,6 +16,17 @@ classdef Matrix
             tol = 32*eps(class(a))*max(max(abs(a),[],4),[],3);
             obj.dim = n;
             obj.basis = basis;
+            if n==2
+                if nargin<4, channels = {'HH','VV'}; end
+                if isstring(channels), channels = cellstr(channels); end
+                assert(iscellstr(channels) && numel(channels)==2 && ...
+                    all(ismember(channels,{'HH','HV','VH','VV'})) && ...
+                    ~strcmp(channels{1},channels{2}),'Expected two distinct H/V channels.');
+                obj.channels = reshape(channels,1,2);
+                if basis=='T' && ~isequal(obj.channels,{'HH','VV'})
+                    error('ipsart:Basis','T2 requires ordered HH,VV channels.');
+                end
+            end
             obj.planes = zeros(h,w,n*n,class(a));
             k = n;
             for i = 1:n
@@ -68,7 +80,10 @@ classdef Matrix
         end
 
         function s = span(obj)
-            s = sum(obj.planes(:,:,1:obj.dim),3);
+            s = obj.planes(:,:,1);
+            for k = 2:obj.dim
+                s = s+obj.planes(:,:,k);
+            end
         end
 
         function out = transform(obj)
@@ -76,6 +91,9 @@ classdef Matrix
             n = obj.dim;
             switch n
                 case 2
+                    if ~isequal(obj.channels,{'HH','VV'})
+                        error('ipsart:Basis','Pauli conversion requires ordered HH,VV channels.');
+                    end
                     u = [1 1; 1 -1];
                 case 3
                     u = [1 0 1; 1 0 -1; 0 sqrt(2) 0];

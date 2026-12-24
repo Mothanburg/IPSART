@@ -27,6 +27,26 @@ template <class T> void test(bool gpu) {
 #endif
     return expected;
   };
+  std::vector<T> matrix = {7, 3, 1, 2, 0, 0, 1, 0, 0};
+  std::vector<T> powers(4);
+  for (auto model : {Model::Yamaguchi, Model::G4U}) {
+    decompose<T>(model, 3, matrix, powers);
+    double s = 5.125 + (1.375 * 1.375 + (model == Model::G4U)) / 5.125;
+    require(std::abs(powers[0] - s) < 1e-6 &&
+            std::abs(powers[1] - (7.25 - s)) < 1e-6 && powers[2] == T(3.75) &&
+            powers[3] == 0);
+  }
+  matrix = {1, 1, 0, 0, 0, 0, 0, 0, 0};
+  std::vector<T> haa(3);
+  decompose<T>(Model::Cloude, 3, matrix, haa);
+  require(std::abs(haa[0] - std::log(2.) / std::log(3.)) < 1e-6 &&
+          haa[1] == 45 && haa[2] == 1);
+  matrix[2] = -1;
+  try {
+    decompose<T>(Model::Cloude, 3, matrix, haa);
+    require(false);
+  } catch (const std::invalid_argument &) {
+  }
   std::vector<T> ramp(60);
   for (size_t i = 0; i < ramp.size(); ++i)
     ramp[i] = T(i);
@@ -40,6 +60,10 @@ template <class T> void test(bool gpu) {
     require(run(job, x) == x);
     std::generate(x.begin(), x.end(),
                   [&] { return std::uniform_real_distribution<T>(0, 5)(rng); });
+    auto nearFlat = x;
+    for (size_t i = 0; i < job.height * job.width * n; ++i)
+      nearFlat[i] = T(1) + T(i % 3) * std::numeric_limits<T>::epsilon();
+    run(job, nearFlat);
     x[100] = T(100);
     auto y = run(job, x);
     require(y[100] > 10 && y[100] < 100);

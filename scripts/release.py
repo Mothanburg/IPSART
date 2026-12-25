@@ -20,8 +20,8 @@ def build_release_notes(version: str, changelog_body: str) -> str:
 | File | Who needs it | How to use in MATLAB (R2024b+) |
 |---|---|---|
 | **`IPSART-{version}.mltbx`** | **Everyone (required)** | Double-click (or drag into MATLAB) to install. Pure Base MATLAB—zero extra toolboxes needed. |
-| **`IPSART-{version}-win64.zip`** | Windows x64 users wanting C++ speedup *(optional)* | Unzip anywhere (no compiler needed), then run `addpath('.../bin'); savepath;` |
-| **`IPSART-{version}-glnxa64.zip`** | Linux x64 users wanting C++ speedup *(optional)* | Unzip anywhere (no compiler needed), then run `addpath('.../bin'); savepath;` |
+| **`IPSART-{version}-win64.zip`** | Windows x64 users wanting C++ speedup *(optional)* | Unzip to any folder (no compiler needed), then in MATLAB run `addpath('<unzipped-folder>\\bin')` (or use **Home → Set Path** to save permanently). |
+| **`IPSART-{version}-glnxa64.zip`** | Linux x64 users wanting C++ speedup *(optional)* | Unzip to any folder (no compiler needed), then in MATLAB run `addpath('<unzipped-folder>/bin')` (or add to `startup.m` / **Set Path** to persist). |
 | `SHA256SUMS` | Optional integrity verification | Check file hashes if desired. |
 
 > **Verify in MATLAB**: run `ipsart.version()` (expects `'{version}'`) and `info = ipsart.capabilities(); info.cpu.installed` (`true` means C++ OpenMP acceleration is active automatically—no code changes needed). macOS users can install `IPSART-{version}.mltbx` directly.

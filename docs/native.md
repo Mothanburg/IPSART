@@ -25,12 +25,12 @@ IPSART works out of the box in pure Base MATLAB with zero compiled binaries. For
    - **Linux (x86-64)**: `IPSART-<version>-glnxa64.zip`
 3. Unzip it into a permanent folder (for example `D:\tools\IPSART-cpu` on Windows or `~/tools/IPSART-cpu` on Linux). Inside you will find a `bin` folder containing `ipsart_cpu.mexw64` (Windows) or `ipsart_cpu.mexa64` (Linux).
 4. Add that `bin` folder to your MATLAB path:
-   - **Command Window**:
+   - **MATLAB GUI (recommended)**: click **Home → Set Path → Add Folder…**, select the unzipped `bin` folder, and click **Save**.
+   - **Command Window** *(replace the path with your actual unzipped folder)*:
      ```matlab
-     addpath('D:\tools\IPSART-cpu\bin');   % Linux: addpath('~/tools/IPSART-cpu/bin')
-     savepath;                             % persist across MATLAB restarts
+     addpath('D:\tools\IPSART-cpu\bin');             % Linux: addpath('~/tools/IPSART-cpu/bin')
+     savepath(fullfile(userpath, 'pathdef.m'));      % optional: persist without admin rights (or add to startup.m)
      ```
-   - **MATLAB GUI**: click **Home → Set Path → Add Folder…**, select the `bin` folder, and click **Save**.
 5. Verify in MATLAB:
    ```matlab
    info = ipsart.capabilities();

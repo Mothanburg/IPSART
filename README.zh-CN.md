@@ -45,12 +45,12 @@ ipsart.version()   % 正常应输出 '0.1.1'
 
 1. 在 [Releases](https://github.com/Mothanburg/IPSART/releases) 页面下载对应系统的压缩包（Windows 下 `win64.zip`，Linux 下 `glnxa64.zip`），解压到一个固定位置（例如 `D:\tools\IPSART-cpu` 或 `~/tools/IPSART-cpu`）。
 2. 把解压目录里的 **`bin`** 文件夹加入 MATLAB 路径（任选一种方式）：
-   - **方式一（命令行）**：
+   - **方式一（MATLAB 图形界面，推荐）**：点击顶部 **主页 → 设置路径 → 添加文件夹…**，选中解压目录里的 `bin` 文件夹，点击 **保存**（无系统管理员权限时 MATLAB 会自动提示保存到用户目录）。
+   - **方式二（命令行，把路径换成你实际解压的位置）**：
      ```matlab
-     addpath('D:\tools\IPSART-cpu\bin');   % Linux 示例：addpath('~/tools/IPSART-cpu/bin')
-     savepath;                             % 保存路径，以后重启 MATLAB 无需再加
+     addpath('D:\tools\IPSART-cpu\bin');             % Linux 示例：addpath('~/tools/IPSART-cpu/bin')
+     savepath(fullfile(userpath, 'pathdef.m'));      % 可选：免管理员权限保存路径（或写进 startup.m）
      ```
-   - **方式二（MATLAB 图形界面）**：点击顶部 **主页 → 设置路径 → 添加文件夹…**，选中解压目录里的 `bin` 文件夹，点击 **保存**。
 3. 运行 3 行代码确认 C++ 加速已生效：
    ```matlab
    info = ipsart.capabilities();

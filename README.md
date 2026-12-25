@@ -45,12 +45,12 @@ If you process large SAR scenes, the optional C++20/OpenMP add-on speeds up the 
 
 1. Download the `.zip` matching your operating system from [Releases](https://github.com/Mothanburg/IPSART/releases) (`win64.zip` on Windows, `glnxa64.zip` on Linux) and unzip it to any permanent folder, e.g., `D:\tools\IPSART-cpu` or `~/tools/IPSART-cpu`.
 2. Add its `bin` subfolder to MATLAB's search path (choose either method):
-   - **Command Window**:
+   - **MATLAB GUI (recommended)**: click **Home → Set Path → Add Folder…**, select the unzipped `bin` folder, and click **Save** (MATLAB handles user-folder permissions automatically).
+   - **Command Window** *(replace the path with where you unzipped it)*:
      ```matlab
-     addpath('D:\tools\IPSART-cpu\bin');   % Linux: addpath('~/tools/IPSART-cpu/bin')
-     savepath;                             % remember it for future MATLAB sessions
+     addpath('D:\tools\IPSART-cpu\bin');             % Linux: addpath('~/tools/IPSART-cpu/bin')
+     savepath(fullfile(userpath, 'pathdef.m'));      % optional: persist without admin rights
      ```
-   - **MATLAB GUI**: click **Home → Set Path → Add Folder…**, select the `bin` folder, and click **Save**.
 3. Check that C++ acceleration is active:
    ```matlab
    info = ipsart.capabilities();

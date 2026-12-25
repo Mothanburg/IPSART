@@ -2,6 +2,7 @@
 #include <cmath>
 #include <exception>
 #include <mex.h>
+#include <mutex>
 
 namespace {
 uint32_t integer(double x) {
@@ -10,16 +11,33 @@ uint32_t integer(double x) {
   return static_cast<uint32_t>(x);
 }
 
+double scalar(const mxArray *a) {
+  if (!mxIsDouble(a) || mxIsComplex(a) || mxIsSparse(a) ||
+      mxGetNumberOfElements(a) != 1)
+    throw std::invalid_argument("Invalid scalar parameter");
+  return mxGetScalar(a);
+}
+
+#ifdef IPSART_VULKAN
+void ensureCleanupRegistered() {
+  static std::once_flag once;
+  std::call_once(once, [] { mexAtExit([] { ipsart::shutdownVulkan(); }); });
+}
+#endif
+
 template <ipsart::Sample T>
-ipsart::Metrics run(uint32_t op, ipsart::Job job, const mxArray *in,
-                    mxArray *out) {
+ipsart::Metrics runOp(ipsart::Op op, ipsart::Job job, const mxArray *in,
+                      mxArray *out) {
   std::span<const T> x(static_cast<const T *>(mxGetData(in)),
                        mxGetNumberOfElements(in));
   std::span<T> y(static_cast<T *>(mxGetData(out)), mxGetNumberOfElements(out));
 #ifdef IPSART_VULKAN
+  (void)op;
+  ensureCleanupRegistered();
   return ipsart::vulkan(job, x, y);
 #else
-  if (op >= 2) {
+  if (op == ipsart::Op::Cloude || op == ipsart::Op::Yamaguchi ||
+      op == ipsart::Op::G4U) {
     ipsart::decompose(static_cast<ipsart::Model>(op), job.a, x, y);
     return {};
   }
@@ -38,34 +56,54 @@ void mexFunction(int nlhs, mxArray **plhs, int nrhs, const mxArray **prhs) {
         !(mxIsSingle(in) || mxIsDouble(in)) || mxGetNumberOfDimensions(in) > 3)
       throw std::invalid_argument(
           "Expected real dense single or double planes");
-    uint32_t args[3];
-    for (int i = 0; i < 3; ++i) {
-      auto a = prhs[i + 1];
-      if (!mxIsDouble(a) || mxIsComplex(a) || mxIsSparse(a) ||
-          mxGetNumberOfElements(a) != 1)
-        throw std::invalid_argument("Invalid scalar parameter");
-      args[i] = integer(mxGetScalar(a));
-    }
+    uint32_t opCode = integer(scalar(prhs[1]));
+    uint32_t paramA = integer(scalar(prhs[2]));
+    double paramB = scalar(prhs[3]);
 #ifdef IPSART_VULKAN
-    if (args[0] > 1)
+    if (opCode > 1)
 #else
-    if (args[0] > 4)
+    if (opCode > 4)
 #endif
       throw std::invalid_argument("Unknown operation");
+    auto op = static_cast<ipsart::Op>(opCode);
     auto d = mxGetDimensions(in);
-    ipsart::Job job{integer(d[0]),
-                    integer(d[1]),
-                    mxGetNumberOfDimensions(in) == 3 ? integer(d[2]) : 1u,
-                    args[0] != 0,
-                    args[1],
-                    args[2]};
-    job.check(mxGetNumberOfElements(in));
-    mwSize dims[] = {job.rows(), job.cols(), job.planes};
-    if (args[0] >= 2)
-      dims[2] = args[0] == 2 ? 3 : 4;
+    uint32_t h = integer(static_cast<double>(d[0]));
+    uint32_t w = integer(static_cast<double>(d[1]));
+    uint32_t p = mxGetNumberOfDimensions(in) == 3
+                     ? integer(static_cast<double>(d[2]))
+                     : 1u;
+    size_t count = mxGetNumberOfElements(in);
+
+    ipsart::Job job{};
+    job.height = h;
+    job.width = w;
+    job.planes = p;
+    job.a = paramA;
+
+    mwSize dims[3] = {h, w, p};
+    if (op == ipsart::Op::Multilook) {
+      job.lee = false;
+      job.b = integer(paramB);
+      job.check(count);
+      dims[0] = job.rows();
+      dims[1] = job.cols();
+    } else if (op == ipsart::Op::RefinedLee) {
+      job.lee = true;
+      job.looks = paramB;
+      job.check(count);
+    } else {
+      if (!h || !w || paramA < 2 || paramA > 4 || p != paramA * paramA ||
+          uint64_t(h) * w > UINT32_MAX / p || uint64_t(h) * w * p != count)
+        throw std::invalid_argument(
+            "Invalid image or polarimetric dimension for decomposition");
+      if (op != ipsart::Op::Cloude && paramA != 3)
+        throw std::invalid_argument("Model decomposition requires T3 planes");
+      dims[2] = op == ipsart::Op::Cloude ? 3 : 4;
+    }
+
     plhs[0] = mxCreateNumericArray(3, dims, mxGetClassID(in), mxREAL);
-    auto stats = mxIsSingle(in) ? run<float>(args[0], job, in, plhs[0])
-                                : run<double>(args[0], job, in, plhs[0]);
+    auto stats = mxIsSingle(in) ? runOp<float>(op, job, in, plhs[0])
+                                : runOp<double>(op, job, in, plhs[0]);
     if (nlhs >= 2) {
       plhs[1] = mxCreateDoubleMatrix(1, 5, mxREAL);
       auto data = static_cast<double *>(mxGetData(plhs[1]));

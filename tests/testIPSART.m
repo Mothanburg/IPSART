@@ -1,58 +1,66 @@
 function tests = testIPSART
-tests = functiontests(localfunctions);
+    tests = functiontests(localfunctions);
 end
 
 function setup(testCase)
-state = rng(42);
-testCase.addTeardown(@() rng(state));
+    state = rng(42);
+    testCase.addTeardown(@() rng(state));
 end
 
 function testMatrixChecks(~)
-matrixChecks();
+    matrixChecks();
 end
 
 function testPowerChecks(~)
-powerChecks();
+    powerChecks();
 end
 
 function testGeometryChecks(~)
-geometryChecks();
+    geometryChecks();
 end
 
 function testRegistrationChecks(~)
-registrationChecks();
+    registrationChecks();
 end
 
 function testIoChecks(~)
-ioChecks();
+    ioChecks();
 end
 
 function testBackendChecks(~)
-backendChecks();
+    backendChecks();
 end
 
 function testMetadataChecks(~)
-metadataChecks();
+    metadataChecks();
 end
 
 function testDecompositionChecks(~)
-decompositionChecks();
+    decompositionChecks();
 end
 
 function testPrecisionChecks(~)
-precisionChecks();
+    precisionChecks();
 end
 
 function testLeeChecks(~)
-leeChecks();
+    leeChecks();
+end
+
+function testUtilityChecks(~)
+    utilityChecks();
+end
+
+function testExampleChecks(~)
+    exampleChecks();
 end
 
 function testSceneSmoke(~)
-sceneSmoke();
+    sceneSmoke();
 end
 
 function testUserScene(testCase)
-file = getenv('IPSART_SCENE');
-testCase.assumeFalse(isempty(file),'Set IPSART_SCENE to run the real-data experiment.');
-realScene(file);
+    file = getenv('IPSART_SCENE');
+    testCase.assumeFalse(isempty(file), 'Set IPSART_SCENE to run the real-data experiment.');
+    realScene(file);
 end

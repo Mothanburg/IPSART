@@ -23,6 +23,7 @@ template <Sample T> bool cloude(uint32_t n, const T *x, T *y, size_t stride) {
   Eigen::SelfAdjointEigenSolver<Matrix> solver(a);
   if (solver.info() != Eigen::Success)
     return false;
+
   auto lambda = solver.eigenvalues().reverse().eval();
   const double tol =
       64 * std::numeric_limits<T>::epsilon() * lambda.cwiseAbs().maxCoeff();
@@ -31,6 +32,7 @@ template <Sample T> bool cloude(uint32_t n, const T *x, T *y, size_t stride) {
   for (unsigned j = 0; j < n; ++j)
     if (lambda(j) < tol)
       lambda(j) = 0;
+
   double sum = lambda.sum(), entropy = 0, alpha = 0;
   for (unsigned j = 0; j < n && lambda(j) > 0; ++j) {
     double p = lambda(j) / sum;
@@ -39,6 +41,7 @@ template <Sample T> bool cloude(uint32_t n, const T *x, T *y, size_t stride) {
         p *
         std::acos(std::min(1., std::abs(solver.eigenvectors()(0, n - 1 - j))));
   }
+
   int i = n == 2 ? 0 : 1;
   y[0] = T(entropy / std::log(n));
   y[stride] = T(alpha * 180 / std::numbers::pi);
@@ -63,6 +66,7 @@ void fourPower(bool general, const T *x, T *y, size_t stride) {
   T helix = 2 * std::abs(x[8 * stride]);
   if (helix > 2 * c)
     helix = 0;
+
   bool dipole =
       general ? a - b + 7 * c / 8 + helix / 16 > 0 : a > b - helix / 2;
   auto corr = general ? p + q : p;
@@ -71,12 +75,14 @@ void fourPower(bool general, const T *x, T *y, size_t stride) {
           std::max(std::abs(hh), std::abs(vv));
   bool low = dipole && vv < hh * T(std::pow(10., -0.2)) - tol;
   bool high = dipole && vv > hh * T(std::pow(10., 0.2)) + tol;
+
   T factor = !dipole ? T(15. / 16) : low || high ? T(15. / 8) : T(2);
   T volume = std::min(total - helix, factor * (2 * c - helix));
   if (low)
     corr -= volume / 6;
   if (high)
     corr += volume / 6;
+
   T remaining = total - helix - volume;
   T s = dipole ? a - volume / 2 : a, d = remaining - s;
   if (dipole && 2 * a + helix > total) {
@@ -85,6 +91,7 @@ void fourPower(bool general, const T *x, T *y, size_t stride) {
   } else if (d > 0) {
     s -= std::norm(corr) / d;
   }
+
   y[0] = std::min(remaining, std::max(T(0), s));
   y[stride] = remaining - y[0];
   y[2 * stride] = volume;
@@ -114,6 +121,7 @@ void decompose(Model model, uint32_t n, std::span<const T> x, std::span<T> y) {
   if (failed)
     throw std::invalid_argument("Invalid PSD matrix or eigensolver failure");
 }
+
 template void decompose<float>(Model, uint32_t, std::span<const float>,
                                std::span<float>);
 template void decompose<double>(Model, uint32_t, std::span<const double>,

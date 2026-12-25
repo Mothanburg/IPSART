@@ -9,7 +9,7 @@ parser.add_argument("--sync", action="store_true")
 parser.add_argument("--tag")
 args = parser.parse_args()
 source = Path("toolbox/+ipsart/version.m").read_text()
-version = re.search(r"^value = '([^']+)';$", source, re.M)[1]
+version = re.search(r"^\s*value = '([^']+)';$", source, re.M)[1]
 if not re.fullmatch(r"\d+\.\d+\.\d+(-(dev|alpha|beta|rc)(\.\d+)?)?", version):
     raise SystemExit("Invalid IPSART version")
 

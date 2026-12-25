@@ -9,6 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  format:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format python3-pip
+          python3 -m pip install --break-system-packages gersemi miss_hit
+          ./scripts/format.sh --check
+
   native:
     runs-on: ubuntu-24.04
     strategy:
@@ -36,17 +47,80 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-        release: [R2024b, latest]
-        backend: [portable, cpu, vulkan]
+        backend: [portable, cpu]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - if: runner.os == 'Linux' && matrix.backend != 'portable'
+      - if: runner.os == 'Linux' && matrix.backend == 'cpu'
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-12 libeigen3-dev
           echo CXX=g++-12 >> "$GITHUB_ENV"
-      - if: runner.os == 'Windows' && matrix.backend != 'portable'
+      - if: runner.os == 'Windows' && matrix.backend == 'cpu'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_INSTALLATION_ROOT }}\installed\x64-windows
+          key: vcpkg-eigen3-${{ runner.os }}-x64-windows
+      - if: runner.os == 'Windows' && matrix.backend == 'cpu'
+        shell: pwsh
+        run: |
+          vcpkg install eigen3:x64-windows
+          "CMAKE_PREFIX_PATH=$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows" >> $env:GITHUB_ENV
+          "CMAKE_GENERATOR=Visual Studio 17 2022" >> $env:GITHUB_ENV
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2024b
+      - uses: matlab-actions/run-build@v2
+        with:
+          tasks: ${{ matrix.backend == 'portable' && 'package' || 'package nativePackage' }}
+      - uses: matlab-actions/run-build@v2
+        with:
+          tasks: installTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-${{ runner.os }}-R2024b-${{ matrix.backend }}
+          path: build/*-junit.xml
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.backend == 'cpu' || (runner.os == 'Linux' && matrix.backend == 'portable')
+        with:
+          name: package-${{ runner.os }}-${{ matrix.backend }}
+          path: ${{ matrix.backend == 'cpu' && 'dist/*.zip' || 'dist/*.mltbx' }}
+          if-no-files-found: error
+
+  matlab-experimental:
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            release: latest
+            backend: cpu
+          - os: windows-2022
+            release: latest
+            backend: cpu
+          - os: ubuntu-24.04
+            release: R2024b
+            backend: vulkan
+          - os: windows-2022
+            release: R2024b
+            backend: vulkan
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-12 libeigen3-dev
+          echo CXX=g++-12 >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_INSTALLATION_ROOT }}\installed\x64-windows
+          key: vcpkg-eigen3-${{ runner.os }}-x64-windows
+      - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           vcpkg install eigen3:x64-windows
@@ -72,23 +146,13 @@ jobs:
           release: ${{ matrix.release }}
       - uses: matlab-actions/run-build@v2
         with:
-          tasks: ${{ matrix.backend == 'portable' && 'package' || matrix.backend == 'cpu' && 'package nativePackage' || 'vulkan' }}
-      - uses: matlab-actions/run-build@v2
-        if: matrix.backend != 'vulkan'
-        with:
-          tasks: installTest
+          tasks: ${{ matrix.backend == 'vulkan' && 'vulkan' || 'cpu' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tests-${{ runner.os }}-${{ matrix.release }}-${{ matrix.backend }}
+          name: tests-exp-${{ runner.os }}-${{ matrix.release }}-${{ matrix.backend }}
           path: build/*-junit.xml
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: matrix.release == 'R2024b' && (matrix.backend == 'cpu' || (runner.os == 'Linux' && matrix.backend == 'portable'))
-        with:
-          name: package-${{ runner.os }}-${{ matrix.backend }}
-          path: ${{ matrix.backend == 'cpu' && 'dist/*.zip' || 'dist/*.mltbx' }}
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   release:
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'

@@ -13,17 +13,19 @@ template <Sample T> void filter(Job j, std::span<const T> x, std::span<T> y) {
   Vector power = Eigen::Map<const Vector>(x.data(), pixels);
   for (uint32_t k = 1; k < j.a; ++k)
     power += Eigen::Map<const Vector>(x.data() + k * pixels, pixels);
-  const T looks = static_cast<T>(j.b);
+  const T looks = static_cast<T>(j.looks);
   constexpr int dr[] = {1, 0, 1, -1}, dc[] = {0, 1, 1, 1};
+
 #ifdef _OPENMP
 #pragma omp parallel for if (pixels >= 65536)
 #endif
-  for (int64_t i = 0; i < pixels; ++i) {
+  for (int64_t i = 0; i < int64_t(pixels); ++i) {
     auto at = [&](int r, int c) -> uint32_t {
       auto row = std::clamp(int(i % j.height) + r, 0, int(j.height) - 1);
       auto col = std::clamp(int(i / j.height) + c, 0, int(j.width) - 1);
       return row + col * j.height;
     };
+
     auto box = [&](int r, int c) {
       T s{};
       for (int v = -1; v <= 1; ++v)
@@ -31,6 +33,7 @@ template <Sample T> void filter(Job j, std::span<const T> x, std::span<T> y) {
           s += power[at(r + u, c + v)];
       return s;
     };
+
     T center = box(0, 0), best = -1;
     int dy = 0, dx = 0;
     for (int k : std::views::iota(0, 4)) {
@@ -46,6 +49,7 @@ template <Sample T> void filter(Job j, std::span<const T> x, std::span<T> y) {
         dx = side * dc[k];
       }
     }
+
     std::array<T, 16> sums{};
     T sum{}, diff{}, sq{};
     for (int c = -3; c <= 3; ++c)
@@ -61,7 +65,9 @@ template <Sample T> void filter(Job j, std::span<const T> x, std::span<T> y) {
         for (uint32_t k = 0; k < j.planes; ++k)
           sums[k] += x[index + k * pixels];
       }
-    T mu = sum / 28, variance = (sq - diff * (diff / 28)) / 27;
+
+    T mu = sum / 28;
+    T variance = std::max(T(0), (sq - diff * (diff / 28)) / 27);
     T gain = variance > 0
                  ? std::max(T(0), (looks - mu * mu / variance) / (looks + 1))
                  : 0;
@@ -73,6 +79,7 @@ template <Sample T> void filter(Job j, std::span<const T> x, std::span<T> y) {
   }
 }
 } // namespace
+
 template <Sample T> Metrics cpu(Job j, std::span<const T> x, std::span<T> y) {
   j.check(x.size());
   if (y.size() != j.outputSize())
@@ -99,6 +106,7 @@ template <Sample T> Metrics cpu(Job j, std::span<const T> x, std::span<T> y) {
   }
   return {};
 }
+
 template Metrics cpu<float>(Job, std::span<const float>, std::span<float>);
 template Metrics cpu<double>(Job, std::span<const double>, std::span<double>);
 } // namespace ipsart

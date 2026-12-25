@@ -10,6 +10,7 @@ void require(bool ok) {
   if (!ok)
     throw std::runtime_error("Native regression failed");
 }
+
 template <class T> void test(bool gpu) {
   using namespace ipsart;
   auto run = [&](Job j, const std::vector<T> &x) {
@@ -50,12 +51,12 @@ template <class T> void test(bool gpu) {
   std::vector<T> ramp(60);
   for (size_t i = 0; i < ramp.size(); ++i)
     ramp[i] = T(i);
-  auto mean = run({5, 6, 2, false, 2, 3}, ramp);
+  auto mean = run({5, 6, 2, false, 2, 3, 1.0}, ramp);
   require(mean ==
           std::vector<T>({5.5, 7.5, 20.5, 22.5, 35.5, 37.5, 50.5, 52.5}));
   std::mt19937 rng(42);
   for (unsigned n : {2u, 3u, 4u}) {
-    Job job{19, 23, n * n, true, n, 4};
+    Job job{19, 23, n * n, true, n, 1, 4.25};
     std::vector<T> x(job.outputSize(), T(2));
     require(run(job, x) == x);
     std::generate(x.begin(), x.end(),
@@ -69,11 +70,17 @@ template <class T> void test(bool gpu) {
     require(y[100] > 10 && y[100] < 100);
   }
   try {
-    Job{3, 2, 2, true, 3, 1}.check(12);
+    Job{3, 2, 2, true, 3, 1, 4.0}.check(12);
+    require(false);
+  } catch (const std::invalid_argument &) {
+  }
+  try {
+    Job{3, 2, 4, true, 2, 1, 0.0}.check(24);
     require(false);
   } catch (const std::invalid_argument &) {
   }
 }
+
 int main(int argc, char **) {
   try {
     test<float>(argc > 1);
@@ -85,6 +92,14 @@ int main(int argc, char **) {
         throw;
       std::cout << "FP64 unavailable, precision rejection verified\n";
     }
+#ifdef IPSART_VULKAN
+    if (argc > 1) {
+      // Verify explicit Vulkan cleanup and clean re-initialization.
+      ipsart::shutdownVulkan();
+      test<float>(true);
+      ipsart::shutdownVulkan();
+    }
+#endif
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';
     return 1;

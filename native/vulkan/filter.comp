@@ -8,7 +8,7 @@
 #define TIE 3.814697265625e-6
 #endif
 layout(local_size_x=8,local_size_y=8) in;
-layout(push_constant) uniform Params { uint h,w,planes,lee,a,b; };
+layout(push_constant) uniform Params { uint h,w,planes,lee,a,b; Real looks; };
 layout(set=0,binding=0,std430) readonly buffer Input { Real x[]; };
 layout(set=0,binding=1,std430) writeonly buffer Output { Real y[]; };
 
@@ -70,8 +70,9 @@ void main() {
             sq+=delta*delta;
             for(uint k=0;k<planes;k++) sums[k]+=x[i+k*h*w];
         }
-    precise Real mu=sum/Real(28), variance=(sq-diff*(diff/Real(28)))/Real(27);
-    Real gain=variance>0?max(Real(0),(Real(b)-mu*mu/variance)/(Real(b)+Real(1))):Real(0);
+    precise Real mu=sum/Real(28);
+    precise Real variance=max(Real(0),(sq-diff*(diff/Real(28)))/Real(27));
+    Real gain=variance>0?max(Real(0),(looks-mu*mu/variance)/(looks+Real(1))):Real(0);
     for(uint k=0;k<planes;k++) {
         Real mean=sums[k]/Real(28);
         uint i=indexAt(p)+k*h*w;

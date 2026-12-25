@@ -38,5 +38,6 @@ bin/
 
 # claude code
 .claude/
+.clice/
 /build/
 /dist/

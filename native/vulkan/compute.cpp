@@ -10,10 +10,19 @@
 
 namespace ipsart {
 namespace {
+template <Sample T> struct PushConstants {
+  uint32_t h, w, planes, lee, a, b;
+  T looks;
+};
+
+static_assert(sizeof(PushConstants<float>) == 28);
+static_assert(sizeof(PushConstants<double>) == 32);
+
 struct Buffer {
   vk::UniqueDeviceMemory memory; // destroyed after buffer
   vk::UniqueBuffer buffer;
   vk::DeviceSize allocated{}, capacity{};
+
   Buffer(vk::Device device, vk::PhysicalDevice gpu, size_t bytes)
       : capacity(bytes) {
     buffer = device.createBufferUnique(
@@ -36,7 +45,6 @@ struct Buffer {
 };
 
 struct Context {
-  std::mutex mutex;
   vk::UniqueInstance instance;
   vk::PhysicalDevice gpu;
   uint32_t family{};
@@ -49,8 +57,9 @@ struct Context {
   vk::DescriptorSet set;
   vk::UniqueCommandPool pool;
   vk::UniqueCommandBuffer command;
+  bool fp64{};
 
-  explicit Context(bool fp64) {
+  explicit Context(bool useFp64) : fp64(useFp64) {
     instance = vk::createInstanceUnique(vk::InstanceCreateInfo{});
     int best = -1;
     for (auto physical : instance->enumeratePhysicalDevices()) {
@@ -86,7 +95,9 @@ struct Context {
     std::array<vk::DescriptorSetLayoutBinding, 2> bindings{
         {{0, storage, 1, stage}, {1, storage, 1, stage}}};
     layout = device->createDescriptorSetLayoutUnique({{}, bindings});
-    vk::PushConstantRange range(stage, 0, 6 * sizeof(uint32_t));
+    uint32_t pushSize = fp64 ? uint32_t(sizeof(PushConstants<double>))
+                             : uint32_t(sizeof(PushConstants<float>));
+    vk::PushConstantRange range(stage, 0, pushSize);
     pipelineLayout = device->createPipelineLayoutUnique({{}, *layout, range});
     vk::ShaderModuleCreateInfo code({},
                                     fp64 ? sizeof(shader64) : sizeof(shader32),
@@ -105,12 +116,13 @@ struct Context {
     command = std::move(commands.front());
   }
 
+  template <Sample T>
   Metrics execute(Job j, std::span<const std::byte> x, std::span<std::byte> y) {
-    std::lock_guard lock(mutex);
     auto limits = gpu.getProperties().limits;
     auto gx = (j.rows() + 7) / 8, gy = (j.cols() + 7) / 8,
          gz = j.lee ? 1u : j.planes;
     if (x.size() > limits.maxStorageBufferRange ||
+        y.size() > limits.maxStorageBufferRange ||
         gx > limits.maxComputeWorkGroupCount[0] ||
         gy > limits.maxComputeWorkGroupCount[1] ||
         gz > limits.maxComputeWorkGroupCount[2])
@@ -143,9 +155,15 @@ struct Context {
     auto bind = vk::PipelineBindPoint::eCompute;
     cmd.bindPipeline(bind, *pipeline);
     cmd.bindDescriptorSets(bind, *pipelineLayout, 0, set, {});
-    uint32_t constants[] = {j.height, j.width, j.planes, j.lee, j.a, j.b};
+    PushConstants<T> constants{j.height,
+                               j.width,
+                               j.planes,
+                               uint32_t(j.lee),
+                               j.a,
+                               j.b,
+                               static_cast<T>(j.looks)};
     cmd.pushConstants(*pipelineLayout, vk::ShaderStageFlagBits::eCompute, 0,
-                      sizeof(constants), constants);
+                      sizeof(constants), &constants);
     cmd.dispatch(gx, gy, gz);
     vk::MemoryBarrier barrier(vk::AccessFlagBits::eShaderWrite,
                               vk::AccessFlagBits::eHostRead);
@@ -172,15 +190,42 @@ struct Context {
             props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu};
   }
 };
+
+struct Registry {
+  std::mutex mutex;
+  std::unique_ptr<Context> fp32;
+  std::unique_ptr<Context> fp64;
+};
+
+Registry &registry() {
+  static Registry instance;
+  return instance;
+}
 } // namespace
+
+void shutdownVulkan() noexcept {
+  try {
+    auto &reg = registry();
+    std::lock_guard lock(reg.mutex);
+    reg.fp64.reset();
+    reg.fp32.reset();
+  } catch (...) {
+  }
+}
+
 template <Sample T>
 Metrics vulkan(Job j, std::span<const T> x, std::span<T> y) {
   j.check(x.size());
   if (y.size() != j.outputSize())
     throw std::invalid_argument("Output size mismatch");
-  static Context context(std::same_as<T, double>);
-  return context.execute(j, std::as_bytes(x), std::as_writable_bytes(y));
+  auto &reg = registry();
+  std::lock_guard lock(reg.mutex);
+  auto &slot = std::same_as<T, double> ? reg.fp64 : reg.fp32;
+  if (!slot)
+    slot = std::make_unique<Context>(std::same_as<T, double>);
+  return slot->execute<T>(j, std::as_bytes(x), std::as_writable_bytes(y));
 }
+
 template Metrics vulkan<float>(Job, std::span<const float>, std::span<float>);
 template Metrics vulkan<double>(Job, std::span<const double>,
                                 std::span<double>);

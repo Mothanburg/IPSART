@@ -1,6 +1,8 @@
 # Validation & Real-Scene Benchmarks
 
-IPSART validates numerical behavior across four layers—from exact algebraic invariants to independent public SAR datasets.
+> **Note for everyday users**: You do **not** need to run anything on this page to use IPSART. This guide is for researchers and reviewers who want to inspect IPSART's numerical accuracy limits, reproduce the independent ALOS-1 / Mount Etna benchmarks, or run validation against their own SAR dataset.
+
+IPSART validates numerical behavior across four layers—from exact algebraic invariants to independent public SAR datasets:
 
 | Layer | What is Checked |
 |---|---|
@@ -9,7 +11,7 @@ IPSART validates numerical behavior across four layers—from exact algebraic in
 | **Differential cross-backend** | `single` and `double` precisions across `C2`–`C4`, uneven tiles, Lee halo seams, and non-integer ENL comparing MATLAB, C++20 CPU, and Vulkan |
 | **Real acquisitions** | Public ALOS-1 & Etna fixtures (`experiments/publicScenes.m`) plus optional user-supplied repeat-pass SLC fixtures (`IPSART_SCENE`) |
 
-Run the full portable suite via `buildtool test` (MATLAB, writing JUnit XML under `build/`) or `octave --quiet --eval "addpath toolbox tests examples; regression"`.
+From a source checkout, run the full portable test suite via `buildtool test` (MATLAB) or `octave --quiet --eval "addpath toolbox tests examples; regression"`.
 
 ### Deterministic Synthetic Accuracy Benchmarks
 

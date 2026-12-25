@@ -168,10 +168,13 @@ jobs:
           merge-multiple: true
           path: dist
       - run: |
-          python3 scripts/release.py --tag "$GITHUB_REF_NAME"
+          python3 scripts/release.py --tag "$GITHUB_REF_NAME" --notes-out release-notes.md
           (cd dist && sha256sum --check SHA256SUMS)
           options=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then options+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes "${options[@]}"
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "IPSART $GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
+            --generate-notes "${options[@]}"
         env:
           GH_TOKEN: ${{ github.token }}

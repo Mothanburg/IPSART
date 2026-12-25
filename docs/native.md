@@ -1,48 +1,93 @@
-# Native Acceleration & Packaging
+# C++ Acceleration Guide
 
-IPSART runs anywhere on Base MATLAB with zero compiled binaries. For large scenes, optional C++20/OpenMP CPU MEX modules (and an experimental Vulkan compute backend) accelerate the heaviest per-pixel kernels while guaranteeing differential agreement with the MATLAB reference.
+IPSART works out of the box in pure Base MATLAB with zero compiled binaries. For large SAR scenes, installing the prebuilt **C++20/OpenMP CPU extension** speeds up the heaviest per-pixel operations while guaranteeing numerical agreement with MATLAB—**no C++ compiler and no code changes required**.
 
-## Installing a Prebuilt CPU Extension
+---
 
-Release archives on GitHub publish the portable MATLAB toolbox (`.mltbx`) separately from platform-specific CPU MEX archives (`glnxa64` for Linux x86-64, `win64` for Windows x86-64):
+## Part 1: For Researchers (Prebuilt Binary, No Compiler Needed)
 
-1. Verify downloads with `sha256sum --check SHA256SUMS`.
-2. Install `IPSART-<version>.mltbx` once in MATLAB.
-3. Extract `IPSART-<version>-<arch>.zip` and add its `bin` folder to your MATLAB path:
+### Which Functions Get Accelerated?
+
+| Function | Accelerated? | Default Behavior |
+|---|---|---|
+| `ipsart.sar.multilook` | **Yes (C++ OpenMP)** | Automatically uses C++ when installed |
+| `ipsart.polsar.refinedLee` | **Yes (C++ OpenMP)** | Automatically uses C++ when installed |
+| `ipsart.polsar.cloudePottier` | **Yes (C++ OpenMP)** | Automatically uses C++ when installed |
+| `ipsart.polsar.yamaguchi` | **Yes (C++ OpenMP)** | Automatically uses C++ when installed |
+| `ipsart.polsar.g4u` | **Yes (C++ OpenMP)** | Automatically uses C++ when installed |
+| All other functions (`+insar`, `+geometry`, `+io`, etc.) | Pure MATLAB | Already fast vectorized MATLAB |
+
+### Step-by-Step Setup (Windows & Linux)
+
+1. Make sure you already installed the main toolbox (`IPSART-<version>.mltbx` from [GitHub Releases](https://github.com/Mothanburg/IPSART/releases)).
+2. From the same Release page, download the CPU archive matching your OS:
+   - **Windows (64-bit)**: `IPSART-<version>-win64.zip`
+   - **Linux (x86-64)**: `IPSART-<version>-glnxa64.zip`
+3. Unzip it into a permanent folder (for example `D:\tools\IPSART-cpu` on Windows or `~/tools/IPSART-cpu` on Linux). Inside you will find a `bin` folder containing `ipsart_cpu.mexw64` (Windows) or `ipsart_cpu.mexa64` (Linux).
+4. Add that `bin` folder to your MATLAB path:
+   - **Command Window**:
+     ```matlab
+     addpath('D:\tools\IPSART-cpu\bin');   % Linux: addpath('~/tools/IPSART-cpu/bin')
+     savepath;                             % persist across MATLAB restarts
+     ```
+   - **MATLAB GUI**: click **Home → Set Path → Add Folder…**, select the `bin` folder, and click **Save**.
+5. Verify in MATLAB:
    ```matlab
-   addpath(fullfile(extensionFolder, 'bin'));
-   disp(ipsart.capabilities());
+   info = ipsart.capabilities();
+   disp(info.cpu.installed)          % true = C++ MEX found
+   disp(info.cpu.single.available)   % true = single precision works
+   disp(info.cpu.double.available)   % true = double precision works
    ```
 
-Once `ipsart_cpu` is on the path, default `'auto'` mode uses it automatically—no calibration step is required.
+*(Optional: if you want to verify download integrity, compare against `SHA256SUMS` using `sha256sum --check SHA256SUMS` on Linux or `Get-FileHash` in PowerShell on Windows.)*
 
-## Backend Selection & Calibration
+### Confirming C++ Speedup & Controlling Backends
 
-| Function | Supported Backends | Default |
-|---|---|---|
-| `ipsart.sar.multilook`, `ipsart.polsar.refinedLee` | `'auto'`, `'matlab'`, `'cpu'`, `'vulkan'` | `'auto'` |
-| `ipsart.polsar.cloudePottier`, `yamaguchi`, `g4u` | `'auto'`, `'matlab'`, `'cpu'` | `'auto'` |
+Once `info.cpu.installed` is `true`, **keep writing your MATLAB code normally**—all five accelerated functions default to `'auto'`, which picks C++ automatically.
 
-- **`'auto'` behavior**: defaults to `'cpu'` whenever `ipsart_cpu` is installed, and falls back transparently to portable `'matlab'` otherwise.
-- **Session benchmarking (`benchmarkIPSART`)**: warms and times whichever backends are installed (`matlab`, `cpu`, and optionally `vulkan`), checks relative max error against MATLAB (`5e-5` for `single`, `1e-10` for `double`), and caches the winning backend in `ipsart.internal.profile` keyed by `(op, precision, planes, sizeBucket, tile)`.
-- **Vulkan promotion rule**: Vulkan is selected automatically only if a **physical** GPU passes numerical validation and achieves at least $1.5\times$ end-to-end speedup over the fastest CPU path. Clear cached choices with `clear ipsart.internal.profile`.
-- **Precision & tiling**: explicit backend requests error if unavailable; Vulkan `double` requires `shaderFloat64` (no silent precision downgrade). Tiles default to `512 × 512` input pixels (with a 3-pixel halo for Refined Lee); `refinedLee` accepts any positive real ENL on all backends.
+You can check which backend ran and measure your speedup on a test patch:
 
 ```matlab
 rng(42);
-x = rand(256, 256, 'single');
-C = ipsart.polsar.fromChannels('C3', x, 1i * rand(size(x), 'single'), rand(size(x), 'single'));
-report = benchmarkIPSART(C, 5, 512);
-[filtered, stats] = ipsart.polsar.refinedLee(C, 4.5, 'auto', 512);
+slc = @() complex(randn(512, 512, 'single'), randn(512, 512, 'single'));
+T = ipsart.polsar.fromChannels('T3', slc(), slc(), slc());
+
+tic; F_mat = ipsart.polsar.refinedLee(T, 6, 'matlab'); t_mat = toc;
+tic; [F_cpp, stats] = ipsart.polsar.refinedLee(T, 6);  t_cpp = toc;
+
+fprintf('Backend: %s | MATLAB: %.3fs | C++: %.3fs | Speedup: %.1fx | Max diff: %.2e\n', ...
+    stats.backend, t_mat, t_cpp, t_mat / t_cpp, max(abs(F_cpp.planes(:) - F_mat.planes(:))));
 ```
 
-## Building from Source
+#### Useful Optional Arguments
+
+- **Force a specific backend**: pass `'matlab'` or `'cpu'` explicitly:
+  - `ipsart.polsar.refinedLee(T, 6, 'cpu')`
+  - `ipsart.polsar.cloudePottier(T, 'matlab')`
+  - `ipsart.polsar.g4u(T, 'cpu')`
+- **Reduce RAM on very large scenes (`tile`)**: `multilook` and `refinedLee` process images in square tiles (default `tile = 512` pixels). If you work on huge scenes with limited memory, pass a smaller tile size such as `256`:
+  ```matlab
+  F = ipsart.polsar.refinedLee(T, 6, 'auto', 256);
+  ```
+
+### Common Questions
+
+- **What about macOS?** Install `IPSART-<version>.mltbx` directly—every function works in pure MATLAB. Prebuilt CPU `.zip` packages are currently built for Windows x64 and Linux x64; macOS users who want C++ acceleration can build from source below.
+- **Do I need Vulkan or a GPU?** No. Vulkan is an optional experimental backend for developers and is not shipped in release archives.
+- **What is `benchmarkIPSART`?** It is an optional helper in `benchmarks/` (from a source checkout) that benchmarks whichever backends are installed (`matlab`, `cpu`, and optionally `vulkan`), checks numerical agreement (`5e-5` for `single`, `1e-10` for `double`), and caches session choices in `ipsart.internal.profile` (clear with `clear ipsart.internal.profile`). You do **not** need to run it to use C++ acceleration.
+
+---
+
+## Building from Source (Advanced)
+
+The section below is only needed if you are developing IPSART, compiling on macOS, or experimenting with the optional Vulkan GPU backend.
 
 ### Prerequisites
+
 - CMake 3.24+
-- Eigen 3.3+ (CMake package; set `CMAKE_PREFIX_PATH` if non-standard)
-- GCC 12/13 (Linux x86-64) or MSVC 2022 (Windows x86-64); OpenMP optional (`-DIPSART_OPENMP=OFF` to disable)
-- *Experimental Vulkan only*: Vulkan SDK headers (`Vulkan-Hpp`), loader, and `glslangValidator` (CMake compiles embedded FP32 and FP64 SPIR-V)
+- Eigen 3.3+ (tested through Eigen 5.x; set `CMAKE_PREFIX_PATH` if installed in a custom directory)
+- C++20 compiler: GCC 12/13 (Linux), Clang (macOS), or MSVC 2022 (Windows); OpenMP is optional (`-DIPSART_OPENMP=OFF` to disable)
+- *Experimental Vulkan only*: Vulkan SDK headers (`Vulkan-Hpp`), Vulkan loader, and `glslangValidator`
 
 ### Standalone C++20 Core Tests (No MATLAB Required)
 
@@ -52,22 +97,25 @@ cmake --build build/core --config Release --parallel
 ctest --test-dir build/core -C Release --output-on-failure
 ```
 
-Add `-DIPSART_VULKAN=ON` to include the experimental Vulkan shader compilation and CTest target.
+Add `-DIPSART_VULKAN=ON` to compile the embedded FP32/FP64 SPIR-V shaders and run the Vulkan CTest target.
 
-### Building MEX Modules in MATLAB
+### Building MEX Modules from MATLAB
 
 From the repository root:
 
 ```matlab
-buildtool cpu      % builds, installs to build/cpu/install/bin, runs CTest + MATLAB differential suite
-buildtool vulkan   % builds both CPU and experimental Vulkan MEX modules
+buildtool cpu      % builds ipsart_cpu, runs CTest + MATLAB differential suite
+buildtool vulkan   % builds both ipsart_cpu and experimental ipsart_vulkan
 ```
 
-On Linux, `native/tests/check-linkage.sh` automatically verifies GLIBCXX/CXXABI compatibility against MATLAB's bundled `libstdc++.so.6` and confirms that `ipsart_cpu` has no Vulkan dependency. The Vulkan MEX registers a `mexAtExit` callback to release Vulkan resources cleanly on `clear ipsart_vulkan` or MATLAB exit.
+Compiled MEX binaries are installed under `build/cpu/install/bin` (or `build/vulkan/install/bin`).
 
-## Packaging & Hardware GPU Validation
+- On Linux, `native/tests/check-linkage.sh` verifies GLIBCXX/CXXABI compatibility against MATLAB's bundled `libstdc++.so.6` and confirms that `ipsart_cpu` has no Vulkan dependency.
+- `ipsart_vulkan` registers a `mexAtExit` callback to release Vulkan resources cleanly on `clear ipsart_vulkan` or MATLAB exit. In `'auto'` calibration via `benchmarkIPSART`, Vulkan is promoted only when a **physical** GPU passes numerical checks and beats CPU by at least $1.5\times$; FP64 requires `shaderFloat64` (no silent downgrade to FP32).
 
-- **Create archives**: run `buildtool package nativePackage` to produce `dist/IPSART-<version>.mltbx` (portable MATLAB only, excluding MEX) and `dist/IPSART-<version>-<arch>.zip` (CPU MEX + license notices).
-- **Clean-session install test**: from a fresh MATLAB session without IPSART on the path, run `buildtool installTest` to install, test, and uninstall both archives.
-- **CI split**: GitHub Actions release gating checks Linux and Windows x64 on MATLAB R2024b (`portable` + `cpu`). Compatibility with `latest` MATLAB and software Vulkan runs in a separate non-blocking job.
-- **Physical GPU benchmark**: `.github/workflows/gpu.yml` targets self-hosted `ipsart-gpu` runners and runs `benchmarks/gpuExperiment.m` across `C2`–`C4` at sizes `256`, `1024`, and `2048` (`gpuExperiment([64 256], 2, false)` for local software smoke checks).
+### Packaging & Hardware GPU Validation
+
+- **Create release archives**: `buildtool package nativePackage` writes `dist/IPSART-<version>.mltbx` (portable MATLAB only, no MEX) and `dist/IPSART-<version>-<arch>.zip` (CPU MEX + notices).
+- **Clean-session install test**: from a fresh MATLAB session without IPSART on the path, run `buildtool installTest`.
+- **CI split**: GitHub Actions release gating verifies Linux and Windows x64 on MATLAB R2024b (`portable` + `cpu` + `installTest`). Compatibility with `latest` MATLAB and software Vulkan runs in a separate non-blocking job.
+- **Physical GPU benchmark**: `.github/workflows/gpu.yml` targets self-hosted `ipsart-gpu` runners and runs `benchmarks/gpuExperiment.m`.

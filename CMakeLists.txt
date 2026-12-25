@@ -22,7 +22,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(CTest)
 
-find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+find_package(Eigen3 3.3...6 REQUIRED NO_MODULE)
 
 # Header-only core interface and portable CPU backend.
 add_library(ipsart_core INTERFACE)

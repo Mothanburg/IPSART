@@ -66,6 +66,9 @@ function nativeBuild(gpu)
 end
 
 function command(cmd)
+    if isunix && ~ismac
+        cmd = ['LD_LIBRARY_PATH= ' cmd];
+    end
     [status, out] = system(cmd);
     fprintf('%s', out);
     assert(status == 0, 'Native build failed.');

@@ -22,17 +22,17 @@ Open the [**GitHub Releases**](https://github.com/Mothanburg/IPSART/releases) pa
 
 | File | Do I need it? | What to do |
 |---|---|---|
-| **`IPSART-0.1.0.mltbx`** | **Yes (everyone)** | Download and **double-click** it (or drag it into MATLAB) to install the toolbox. |
-| **`IPSART-0.1.0-win64.zip`** | Optional *(Windows C++ speedup)* | Unzip anywhere, then add its `bin` folder to your MATLAB path (see Section 2). |
-| **`IPSART-0.1.0-glnxa64.zip`** | Optional *(Linux C++ speedup)* | Unzip anywhere, then add its `bin` folder to your MATLAB path (see Section 2). |
+| **`IPSART-0.1.1.mltbx`** | **Yes (everyone)** | Download and **double-click** it (or drag it into MATLAB) to install the toolbox. |
+| **`IPSART-0.1.1-win64.zip`** | Optional *(Windows C++ speedup)* | Unzip anywhere, then add its `bin` folder to your MATLAB path (see Section 2). |
+| **`IPSART-0.1.1-glnxa64.zip`** | Optional *(Linux C++ speedup)* | Unzip anywhere, then add its `bin` folder to your MATLAB path (see Section 2). |
 | `SHA256SUMS` | Optional | File checksums for verification; safe to ignore for normal use. |
 
-> **macOS users**: install `IPSART-0.1.0.mltbx` directly—all functions work out of the box in pure MATLAB. (Prebuilt C++ `.zip` archives are currently provided for Windows x64 and Linux x64; macOS users can optionally build from source via [docs/native.md](docs/native.md#building-from-source-advanced).)
+> **macOS users**: install `IPSART-0.1.1.mltbx` directly—all functions work out of the box in pure MATLAB. (Prebuilt C++ `.zip` archives are currently provided for Windows x64 and Linux x64; macOS users can optionally build from source via [docs/native.md](docs/native.md#building-from-source-advanced).)
 
 **Verify your installation** in the MATLAB Command Window:
 
 ```matlab
-ipsart.version()   % should print '0.1.0'
+ipsart.version()   % should print '0.1.1'
 ```
 
 *(Prefer using Git source instead of `.mltbx`? Clone the repo and run `addpath('toolbox')`.)*

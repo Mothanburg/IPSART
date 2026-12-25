@@ -2,6 +2,15 @@
 
 All notable changes to IPSART are documented here.
 
+## 0.1.1
+
+### Documentation & Onboarding
+- Rewrote `README.md` and `README.zh-CN.md` from a SAR researcher's perspective: added a clear guide to the Release files (`.mltbx`, `win64.zip`, `glnxa64.zip`), step-by-step zero-compile C++ acceleration setup (Command Window & MATLAB Set Path GUI), verification snippets, and copy-pasteable full-pol, Sentinel-1 dual-pol, and InSAR recipes.
+- Restructured `docs/native.md` (separating everyday prebuilt acceleration from advanced source builds), `docs/polsar.md` (adding MATLAB SLC, ENVI `.bin/.hdr`, and PolSARpro `T3` data loading recipes plus a function/parameter cheat sheet), `docs/insar.md` (task-oriented `stackCreating`, registration, orbit/baseline, and flat-earth workflows), and `docs/validation.md`.
+
+### Release Automation
+- Updated `scripts/release.py` and `.github/workflows/ci.yml` to automatically generate GitHub Release notes combining the download quick-reference table with the matching `CHANGELOG.md` section.
+
 ## 0.1.0
 
 ### Architecture & API

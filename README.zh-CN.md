@@ -22,17 +22,17 @@
 
 | 文件名 | 需要下载吗？ | 怎么用 |
 |---|---|---|
-| **`IPSART-0.1.0.mltbx`** | **必下（所有用户）** | 下载后在电脑上**直接双击**（或拖进 MATLAB 窗口）即可自动安装工具箱。 |
-| **`IPSART-0.1.0-win64.zip`** | 可选（Windows 开启 C++ 加速） | 解压到任意目录，把里面的 `bin` 文件夹加入 MATLAB 路径即可（见第 2 节）。 |
-| **`IPSART-0.1.0-glnxa64.zip`** | 可选（Linux 开启 C++ 加速） | 解压到任意目录，把里面的 `bin` 文件夹加入 MATLAB 路径即可（见第 2 节）。 |
+| **`IPSART-0.1.1.mltbx`** | **必下（所有用户）** | 下载后在电脑上**直接双击**（或拖进 MATLAB 窗口）即可自动安装工具箱。 |
+| **`IPSART-0.1.1-win64.zip`** | 可选（Windows 开启 C++ 加速） | 解压到任意目录，把里面的 `bin` 文件夹加入 MATLAB 路径即可（见第 2 节）。 |
+| **`IPSART-0.1.1-glnxa64.zip`** | 可选（Linux 开启 C++ 加速） | 解压到任意目录，把里面的 `bin` 文件夹加入 MATLAB 路径即可（见第 2 节）。 |
 | `SHA256SUMS` | 可选 | 文件哈希校验和，日常使用可直接忽略。 |
 
-> **macOS 用户**：直接安装 `IPSART-0.1.0.mltbx` 即可正常使用全部纯 MATLAB 功能（目前预编译 C++ 加速包提供 Windows x64 与 Linux x64 版本；macOS 若需要加速可按 [docs/native.md](docs/native.md#building-from-source-advanced) 自行编译）。
+> **macOS 用户**：直接安装 `IPSART-0.1.1.mltbx` 即可正常使用全部纯 MATLAB 功能（目前预编译 C++ 加速包提供 Windows x64 与 Linux x64 版本；macOS 若需要加速可按 [docs/native.md](docs/native.md#building-from-source-advanced) 自行编译）。
 
 安装完 `.mltbx` 后，在 MATLAB 命令行输入一行验证是否成功：
 
 ```matlab
-ipsart.version()   % 正常应输出 '0.1.0'
+ipsart.version()   % 正常应输出 '0.1.1'
 ```
 
 *（如果你习惯直接用源码：克隆仓库后执行 `addpath('toolbox')` 即可，无需安装 `.mltbx`。）*
@@ -151,7 +151,7 @@ filtered = ipsart.insar.goldstein(flat, 0.5, 32, 3);
 ## 5. 常见疑问（FAQ）
 
 - **一定要装 C++ 加速包吗？**
-  不需要。只装 `IPSART-0.1.0.mltbx` 就能用全部功能，结果完全一致；只有处理较大图像觉得纯 MATLAB 慢时，再额外解压 `win64.zip` / `glnxa64.zip` 即可。
+  不需要。只装 `IPSART-0.1.1.mltbx` 就能用全部功能，结果完全一致；只有处理较大图像觉得纯 MATLAB 慢时，再额外解压 `win64.zip` / `glnxa64.zip` 即可。
 - **需要自己折腾 Vulkan 或显卡驱动吗？**
   不需要。Vulkan 目前只是给开发者准备的实验性后端，日常科研只需 `.mltbx`（加可选 CPU `.zip`）。
 - **我自己的 ENVI 或 PolSARpro 数据怎么读进来？**

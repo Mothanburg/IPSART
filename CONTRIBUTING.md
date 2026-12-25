@@ -1,12 +1,65 @@
-# Contributing
+# Contributing to IPSART
 
-Use MATLAB R2024b or newer from the repository root. Keep only the new `toolbox` on the source path. Run `buildtool test` for module reports in `build/*-junit.xml`. For an independent language check use `octave --quiet --eval "addpath toolbox tests; regression"`. Run the [native checks](docs/native.md) for backend changes.
+Contributions—bug fixes, numerical tests, documentation improvements, and well-cited SAR primitives—are welcome.
 
-Include a small deterministic failure case, units, an independent expected value, a tolerance and the reason for it. Document conventions and add research citations to [IPSART.bib](docs/IPSART.bib). Include both precisions for acceleration changes. Keep user imagery, build outputs, generated binaries and credentials out of Git.
+## Development Setup
 
-## Releases
+- **MATLAB**: R2024b or newer (base MATLAB only—do not introduce dependencies on Statistics, Image, Signal, or Parallel Computing Toolboxes).
+- **Octave** (optional cross-language check): GNU Octave 8.4+ (`validateattributes`/`assert` instead of MATLAB `arguments` blocks so `toolbox/+ipsart` stays Octave-compatible).
+- **Native C++20** (optional): CMake 3.24+, Eigen 3.3+, and GCC 12/13 or MSVC 2022. See [docs/native.md](docs/native.md) for Vulkan build prerequisites.
 
-1. Change the semantic version in `toolbox/+ipsart/version.m`. Run `python3 scripts/release.py --sync`, update the changelog and check the changes. CMake and MATLAB package metadata use the numeric core. Artifact names and runtime queries retain prerelease suffixes.
-2. Review MATLAB and native CI, [scene results](docs/scenes.md) and separate physical GPU reports for Linux and Windows. Vulkan stays experimental while physical validation is pending. Check the package on clean installations with `buildtool installTest`.
-3. A matching non-development `v` tag triggers GitHub Release after all required jobs pass. The workflow uses R2024b artifacts, marks prereleases, checks the expected platform set and publishes SHA256SUMS. Only submit the portable .mltbx to File Exchange.
-4. After a formal release is archived by Zenodo, record the issued version DOI in CITATION.cff, the software BibTeX entry and README. Keep the DOI linked to the version it identifies.
+From the repository root, add only `toolbox` to your source path when developing.
+
+## Code Style & Formatting
+
+IPSART enforces consistent formatting across all three languages:
+
+- **Classes**: `PascalCase` (`Matrix`, `C3`, `Orbit`, `PolBPT`)
+- **Functions, methods, properties**: `lowerCamelCase` (`refinedLee`, `stackCreating`, `lookNumber`)
+- **Config files**: `.editorconfig`, `.clang-format` (C++20 LLVM), `.gersemirc` (CMake), and `miss_hit.cfg` (MATLAB)
+
+Run the unified formatter before committing:
+
+```sh
+./scripts/format.sh          # format C++, CMake, and MATLAB in-place
+./scripts/format.sh --check  # verify formatting without modifying files
+```
+
+Tools used: `clang-format`, `gersemi`, and `mh_style` (`pip install miss_hit` or `uv tool install miss-hit`).
+
+## Running Tests
+
+```matlab
+% Portable MATLAB regression suite (writes JUnit XML under build/)
+buildtool test
+
+% Build and test CPU MEX locally
+buildtool cpu
+```
+
+```sh
+# Cross-language Octave check
+octave --quiet --eval "addpath toolbox tests examples; regression"
+
+# Standalone C++20 core tests (no MATLAB required)
+cmake -S . -B build/core -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core --parallel
+ctest --test-dir build/core --output-on-failure
+
+# Release metadata consistency check
+python3 scripts/release.py
+```
+
+## Pull Request Guidelines
+
+- Include a small, deterministic test case with physical units, an independent analytical or numerical reference, and a justified tolerance.
+- For backend or acceleration changes, test both `single` and `double` precisions against the portable MATLAB reference.
+- Document equations, sign conventions, and assumptions in `docs/`, and add bibliographic entries to [docs/IPSART.bib](docs/IPSART.bib).
+- Keep SAR imagery, build directories, compiled binaries, and credentials out of Git.
+
+## Release Checklist
+
+1. Update the version string in `toolbox/+ipsart/version.m`, run `python3 scripts/release.py --sync`, and update [CHANGELOG.md](CHANGELOG.md).
+2. Confirm CI passes across Linux and Windows (MATLAB R2024b portable + CPU MEX + `installTest`) and review [docs/validation.md](docs/validation.md).
+3. Push a matching non-development tag (`vX.Y.Z`) to trigger GitHub Release with verified `SHA256SUMS`. Submit only the portable `.mltbx` package to MATLAB File Exchange.
+4. Once archived by Zenodo, record the version DOI in [CITATION.cff](CITATION.cff), [docs/IPSART.bib](docs/IPSART.bib), and [README.md](README.md).

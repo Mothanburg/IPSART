@@ -1,71 +1,75 @@
-# Interferometry and geometry
+# Interferometry & Orbit Geometry (`+insar`, `+geometry`)
 
-Supply two complex single-look images with comparable sampling and texture. Image coordinates are one-based [row column]. Displacements point from reference to secondary. The two components are in pixels.
+IPSART exposes every registration, resampling, orbit interpolation, geolocation, baseline, and phase-flattening step as an independent function so researchers can test alternative offset models, orbit interpolators, or filters without rebuilding a pipeline.
 
-```matlab
-rng(1)
-ref = randn(100)+1i*randn(100);
-sec = circshift(ref,[2 -3])*exp(-0.6i);
-p = ipsart.insar.controlPoints(ref,16,16);
-[d,q,score] = ipsart.insar.coarseOffsets(ref,sec,p,8,6);
-[fine,peak] = ipsart.insar.dftOffsets(ref,sec,p,d,8);
-keep = ipsart.insar.inliers(fine,q);
-model = ipsart.insar.fitOffsets(p(keep,:),fine(keep,:),1);
-[aligned,delta] = ipsart.insar.resample(sec,model,size(ref),'sinc');
-z = ipsart.insar.interferogram(ref,aligned);
-flat = ipsart.insar.removePhase(z,0.6);
-gamma = ipsart.insar.coherence(ref,aligned,[7 7],0.6);
-filtered = ipsart.insar.goldstein(flat,0.5,32);
-```
+**Conventions**:
+- Image coordinates are **1-based `[row col]`**.
+- Displacements $(\Delta r, \Delta c)$ point **from reference to secondary** in pixels: the aligned secondary is sampled at $(r + \Delta r,\; c + \Delta c)$.
+- Orbits and ground coordinates use **ECEF double precision** in metres, m/s, and seconds relative to a declared epoch.
 
-## Registration
-
-[Subpixel registration background](https://doi.org/10.1364/OL.33.000156). Integer matching uses normalized amplitude correlation. For coherent complex chips, `dftOffsets(ref,sec,points,coarse,radius,upsample)` removes the chip means and applies a separable Hann taper. It evaluates the inverse DFT of FFT(secondary) × conj(FFT(reference)) on a ±1 pixel neighborhood of the coarse peak. The default upsampling factor is 50. The second output is the normalized peak magnitude. Invalid or constant chips give NaN. Local phase ramps, decorrelation and small chips can bias this estimate. Use `fineOffsets(d,score)` for the amplitude-only parabola.
-
-1. On a regular grid retain centers with nonconstant 3 × 3 amplitude. Set margin ≥ chip radius + search radius. Out-of-support and constant chips produce NaN displacements.
-2. For each integer displacement maximize the dot product of mean-removed amplitude chips divided by the product of their norms. Inspect the returned score cube before accepting peaks. For adjacent scores l,m,r the fractional correction is (l − r)/(2(l − 2m + r)). Flat or search-boundary peaks retain their integer coordinate.
-3. By default require score ≥ 0.3 and componentwise distance to the median ≤ max(0.25, 3.5 × 1.4826 MAD). This global screen assumes modest spatial variation. Substitute your own mask for strong gradients.
-4. Fit a constant, affine or quadratic model by least squares on centered, standardized row and column coordinates. Rank deficiency errors. The quadratic design adds row², column² and their product. Resampling evaluates the secondary at (row + Δrow, column + Δcolumn) with bilinear complex interpolation. Outside support is NaN. For strongly varying carrier phase, remove the carrier first or supply another interpolator.
-
-For [windowed sinc interpolation](https://doi.org/10.1109/36.739168), pass `'sinc'` as the fourth argument and optionally a positive integer half-width (default 8) as the fifth. Each axis uses sinc(d) × (1 + cos(πd/radius))/2. Drop taps beyond the image and normalize remaining weights separately in each axis. Exterior query coordinates stay NaN. Interpolate real and imaginary components with identical weights.
-
-## ECEF geometry
-
-[Range-Doppler positioning](https://doi.org/10.1109/TGRS.1982.350455). Supply double seconds from a declared epoch, metres and m/s, and an Earth-fixed Cartesian frame. For datetimes use `seconds(times-epoch)` with the same epoch for orbit and image. Each orbit may use its own epoch when positioned independently. State rows are sorted by actual epoch. Duplicates and extrapolation are rejected. Use a single acquisition arc bracketing a unique zero-Doppler root.
-
-For interval length Δ and fractional time u, set d = (p₁ − p₀)/Δ, b = 3d − 2v₀ − v₁ and c = v₀ + v₁ − 2d. Cubic Hermite interpolation returns p₀ + Δu(v₀ + u(b + uc)) and its first two analytic derivatives. This interpolates supplied velocities without a global polynomial fit.
-
-For sensor position p and velocity v solve v·(x − p) = 0, ‖x − p‖ = R and (x₁² + x₂²)/a² + x₃²/b² = 1 by scaled Newton steps. The default WGS84 axes in metres are 6378137 and 6356752.314245179. A nearby ECEF seed chooses the look side. Singular or nonconvergent intersections raise an error. Reverse positioning uses a bracketed Newton solve with derivative v·v + acceleration·(p − x), bisecting if a step would leave the bracket. The model omits terrain, squint, propagation delays and motion during light travel.
+## Registration, Pre-Stacking & Resampling
 
 ```matlab
-t = [100;165;230];
-p = [7e6+0*t 7500*(t-165) 0*t];
-v = [0*t 7500+0*t 0*t];
-primary = ipsart.geometry.Orbit(t,p,v);
-secondary = ipsart.geometry.Orbit(t,p+[25 0 0],v);
-[pos,vel,acc] = primary.interpolate(165.01);
-seed = [6378137*cos(0.06) 0 6356752.314245179*sin(0.06)];
-R0 = norm(seed-p(2,:));
-[row,col] = ndgrid(1:4,1:5);
-[time,R] = ipsart.geometry.radarGrid(row,col,165,1000,R0,3e7);
-xyz = ipsart.geometry.groundPoint(primary,time(1),R(1),seed);
-[ts,Rs] = ipsart.geometry.radarCoordinates(secondary,xyz);
-[phase,points,tSecondary] = ipsart.geometry.referencePhase( ...
-    primary,secondary,time,R,seed,0.056);
+rng(1);
+ref = randn(100) + 1i * randn(100);
+sec = circshift(ref, [2 -3]) * exp(-0.6i);
+
+p = ipsart.insar.controlPoints(ref, 16, 16);
+[d, q, score] = ipsart.insar.coarseOffsets(ref, sec, p, 8, 6);
+[fine, peak] = ipsart.insar.dftOffsets(ref, sec, p, d, 8);
+keep = ipsart.insar.inliers(fine, q);
+model = ipsart.insar.fitOffsets(p(keep, :), fine(keep, :), 1);
+
+aligned = ipsart.insar.resample(sec, model, size(ref), 'sinc');
+z = ipsart.insar.interferogram(ref, aligned);
+flat = ipsart.insar.removePhase(z, 0.6);
+gamma = ipsart.insar.coherence(ref, aligned, [7 7], 0.6);
+filtered = ipsart.insar.goldstein(flat, 0.5, 32, 3);
 ```
 
-The grid uses t = t₀ + (row − 1)/PRF, R = R₀ + (column − 1)c/(2 fₛ), c = 299792458 m/s. Pass matching time and slant-range grids. Returned points are N × 3 in column-major pixel order. Use small regions for per-pixel solves.
+| Function | Role & Key Details |
+|---|---|
+| `stackCreating(ref, refPt, sec1, secPt1, ...)` | Pre-stacks multiple SLCs by integer tie-point offsets onto their exact common overlap (analogous to ESA SNAP Stack Creating). Returns structs with `image`, `rowSkip`, and `colSkip`. |
+| `controlPoints(slc, spacing, margin)` | Selects regular grid centers with non-constant $3 \times 3$ amplitude. Choose `margin >= radius + search`. |
+| `coarseOffsets(ref, sec, pts, radius, search)` | Normalized mean-removed amplitude correlation. Both `radius` and `search` accept either a scalar or `[rRow rCol]` rectangular pair. Returns integer shifts, peak quality, and the full score cube. |
+| `fineOffsets(coarse, scores)` | Separable 3-point parabolic refinement $(l - r) / (2(l - 2m + r))$ around interior amplitude peaks. |
+| `dftOffsets(ref, sec, pts, coarse, radius, upsample)` | Coherent complex subpixel refinement ([Guizar-Sicairos et al. 2008](https://doi.org/10.1364/OL.33.000156)): applies a separable Hann taper and evaluates the inverse cross-spectrum on a $\pm 1\text{ px}$ neighborhood (default `upsample = 50`). |
+| `inliers(shifts, quality, minScore, scale)` | Rejects non-finite matches, scores below `minScore` (default `0.3`), and componentwise MAD outliers beyond $\max(0.25,\; \text{scale} \cdot 1.4826\,\mathrm{MAD})$. |
+| `fitOffsets(points, shifts, degree)` | Least-squares polynomial fit (`degree` 0, 1, or 2) on centered, standardized `[row col]` coordinates. |
+| `resample(sec, modelOrOffsets, sz, method, radius)` | Resamples `sec` using either a fitted `model` struct or a direct `H × W × 2` displacement field. Supports `'linear'` and Hann-windowed `'sinc'` (default half-width 8, [Hanssen & Bamler 1999](https://doi.org/10.1109/36.739168)). Exterior pixels are `NaN`; output preserves input precision. |
 
-### Sampled reference phase
+## ECEF Orbits, Geolocation & Flat-Earth Phase
 
-Use `samples = ipsart.geometry.samplePhase(primary,secondary,times,ranges,seed,lambda)` for the Cartesian product of time and range vectors. The output includes ECEF points and secondary epochs. Fit the unwrapped phase in radians with `[model,training] = ipsart.geometry.fitPhase(samples)`. The model uses all 21 monomials of total degree at most five, centered and scaled to the sampled extents. Rank-deficient samples are rejected. Start with at least six distinct coordinates per axis.
+### Orbit Interpolation (`Orbit`)
 
-Use different positions for `[phase,held] = ipsart.geometry.evaluatePhase(model,time,range,reference)`. Inspect `held.error`, `held.rmse` and `held.maxAbs`. Omit the last argument and second output for prediction alone. Avoid extrapolation and reduce the fitted area if independent errors are too large. See [geometryExample](../examples/geometryExample.m).
+`orbit = ipsart.geometry.Orbit(t, p, v, method)` sorts state vectors by epoch, rejects duplicates and extrapolation, and provides analytic position, velocity, and acceleration via `[pos, vel, acc] = orbit.interpolate(tq)`:
 
-## Interferogram, coherence and filtering
+- **`'hermite'` (default)**: piecewise cubic Hermite interpolation using supplied positions and velocities—sub-millimetre accurate for 10 s state spacing (e.g., Sentinel-1 POEORB).
+- **`'lagrange'`**: local centered polynomial interpolation over up to 8 neighboring state vectors (degree $\le 7$)—recommended for sparse 30–60 s state vectors (e.g., ALOS-2, ERS, Envisat).
 
-For SLC phase −4πR/λ, [reference times conjugate secondary](https://doi.org/10.1109/5.838084) has reference phase φ = 4π(Rsecondary − Rreference)/λ in radians. Multiply z by exp(−iφ) to remove it. The synthetic example substitutes a constant. For a scene, use the geometry output on exactly the same reference pixels.
+### Range–Doppler Positioning & Geodetic Height
 
-[Complex coherence](https://doi.org/10.1364/AO.33.004361) is Σ(z exp(−iφ))/√(Σ|ref|² Σ|aligned|²) on finite pairs in an odd rectangular window truncated at edges. The phase argument defaults to zero. Zero power gives NaN. Use abs(gamma) for magnitude.
+Following [Curlander (1982)](https://doi.org/10.1109/TGRS.1982.350455), `groundPoint(orbit, t, range, seed, axes, height)` solves the zero-Doppler, slant-range, and geodetic-height system by Newton's method:
 
-[Goldstein–Werner filtering](https://doi.org/10.1029/1998GL900033) uses even blocks with 50% overlap. This variant weights each Fourier coefficient F by (|F|/max|F|)^α without spectral smoothing, then combines inverse transforms with normalized separable sine-squared windows. Exterior samples and missing data are zero-filled for transforms, missing centers remain NaN. α = 0 is the identity. α up to 1 strengthens weighting and changes amplitude.
+$$\hat{\mathbf{v}} \cdot (\mathbf{x} - \mathbf{p}) = 0, \qquad \|\mathbf{x} - \mathbf{p}\| = R, \qquad h_{\text{geod}}(\mathbf{x}) = h$$
+
+All three residuals are in metres with unit-vector Jacobian rows $[\hat{\mathbf{v}};\; (\mathbf{x}-\mathbf{p})/R;\; \hat{\mathbf{n}}(\mathbf{x})]$. The default ellipsoid is WGS84 (`[6378137 6356752.314245179]`) with `height = 0` (flat-earth reference). A nearby ECEF `seed` selects the look side.
+
+Reverse positioning `[t, R] = radarCoordinates(orbit, xyz)` finds the unique bracketed zero-Doppler crossing along the orbit arc using safeguarded Newton–bisection. The geometric model currently omits squint, atmospheric propagation delays, and light-travel motion.
+
+### Radar Grid, Baselines & Sampled Phase Fit
+
+- **`[t, R] = radarGrid(row, col, t0, prf, nearRange, fs)`**: maps 1-based radar indices via $t = t_0 + (r - 1)/\mathrm{PRF}$ and $R = R_0 + (c - 1)\,c_0 / (2 f_s)$ with $c_0 = 299792458\text{ m/s}$ and range sampling rate $f_s$ (Hz).
+- **`info = baseline(refOrbit, secOrbit, time, points, axes)`**: computes the ECEF baseline $\mathbf{B} = \mathbf{p}_{\text{sec}} - \mathbf{p}_{\text{ref}}$, unit LOS vector $\hat{\mathbf{l}}$, parallel baseline $B_\parallel = \mathbf{B}\cdot\hat{\mathbf{l}}$, signed perpendicular baseline $B_\perp$ (outward in the zero-Doppler plane), along-track baseline, local ellipsoidal incidence angle, and off-nadir look angle (degrees).
+- **`[phase, points, tSec] = referencePhase(ref, sec, time, range, seed, lambda, axes, height)`**: evaluates the exact unwrapped reference phase
+  $$\phi_{\text{ref}} = \frac{4\pi}{\lambda}(R_{\text{sec}} - R_{\text{ref}})$$
+  at scalar or gridded `height`, warm-starting each pixel from the previous converged ground point.
+- **`samplePhase` / `fitPhase(samples, degree)` / `evaluatePhase(model, t, R, ref)`**: fits a total-degree polynomial (default `degree = 5`, 21 monomials) on a coarse time–range sample grid and validates residuals on independent held-out points. See [examples/geometryExample.m](../examples/geometryExample.m).
+
+## Interferogram, Coherence & Filtering
+
+- **`interferogram(ref, sec)`**: computes $z = s_{\text{ref}} s_{\text{sec}}^*$ ([Rosen et al. 2000](https://doi.org/10.1109/5.838084)).
+- **`removePhase(z, phase)`**: flattens an interferogram via $z \exp(-i\phi)$ for scalar or per-pixel phase in radians.
+- **`coherence(ref, sec, window, phase)`**: computes complex sample coherence over finite pairs in an odd rectangular window ([Just & Bamler 1994](https://doi.org/10.1364/AO.33.004361)):
+  $$\gamma = \frac{\sum z \exp(-i\phi)}{\sqrt{\sum |s_{\text{ref}}|^2 \sum |s_{\text{sec}}|^2}}.$$
+- **`goldstein(z, alpha, block, smooth)`**: 50%-overlap Goldstein–Werner spectral filter ([Goldstein & Werner 1998](https://doi.org/10.1029/1998GL900033)) using separable $\sin^2$ synthesis windows. Pass odd `smooth` (default `1` = unsmoothed; e.g., `3` or `5`) to boxcar-smooth $|F|$ before weighting by $(|F|/\max|F|)^\alpha$. `alpha = 0` returns the input unchanged.

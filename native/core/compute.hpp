@@ -34,14 +34,17 @@ struct Job {
   uint32_t cols() const { return lee ? width : width / b; }
 
   void check(size_t input) const {
-    const bool badBase = !height || !width || !planes || !a ||
-                         height > INT32_MAX - 8 || width > INT32_MAX - 8 ||
-                         uint64_t(height) * width > UINT32_MAX / planes ||
-                         uint64_t(height) * width * planes != input;
-    const bool badLee = lee && (a < 2 || a > 4 || planes != a * a ||
-                                !std::isfinite(looks) || looks <= 0.0);
-    const bool badMean = !lee && (!b || !rows() || !cols());
-    if (badBase || badLee || badMean)
+    if (!height || !width || !planes || !a || height > INT32_MAX - 8 ||
+        width > INT32_MAX - 8 ||
+        uint64_t(height) * width > UINT32_MAX / planes ||
+        uint64_t(height) * width * planes != input)
+      throw std::invalid_argument(
+          "Invalid image, look factors or polarimetric dimension");
+    if (lee && (a < 2 || a > 4 || planes != a * a || !std::isfinite(looks) ||
+                looks <= 0.0))
+      throw std::invalid_argument(
+          "Invalid image, look factors or polarimetric dimension");
+    if (!lee && (!b || !rows() || !cols()))
       throw std::invalid_argument(
           "Invalid image, look factors or polarimetric dimension");
   }

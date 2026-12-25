@@ -22,7 +22,10 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(CTest)
 
-find_package(Eigen3 3.3...6 REQUIRED NO_MODULE)
+find_package(Eigen3 REQUIRED NO_MODULE)
+if(Eigen3_VERSION VERSION_LESS 3.3)
+    message(FATAL_ERROR "Eigen3 >= 3.3 is required (found ${Eigen3_VERSION})")
+endif()
 
 # Header-only core interface and portable CPU backend.
 add_library(ipsart_core INTERFACE)

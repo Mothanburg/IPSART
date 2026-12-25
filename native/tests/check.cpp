@@ -13,6 +13,14 @@ void require(bool ok) {
 
 template <class T> void test(bool gpu) {
   using namespace ipsart;
+  (void)gpu;
+  bool zeroRejected = false;
+  try {
+    Job{3, 3, 1, false, 0, 2, 1.}.check(9);
+  } catch (const std::invalid_argument &) {
+    zeroRejected = true;
+  }
+  require(zeroRejected);
   auto run = [&](Job j, const std::vector<T> &x) {
     std::vector<T> expected(j.outputSize());
     cpu<T>(j, x, expected);

@@ -10,7 +10,7 @@
 
 It is intentionally **not** an end-to-end ESA SNAP replacement. Instead, IPSART gives researchers working on **polarimetry, flat-earth / orbit geometry, atmospheric correction, and SAR imaging** transparent, composable primitives where every intermediate quantity—covariance planes, directional Lee weights, tie-point correlation cubes, baselines, or reference phase fits—can be inspected, replaced, or benchmarked directly.
 
-> This checkout is a development snapshot (`0.1.0-dev`). Query `ipsart.version()` for the exact version and `ipsart.capabilities()` for installed native modules and precision support.
+> Query `ipsart.version()` for the installed version and `ipsart.capabilities()` for available native modules and precision support. The legacy global API remains available under tag `v0.01`.
 
 ## Capabilities & Roadmap
 

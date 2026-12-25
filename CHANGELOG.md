@@ -2,7 +2,7 @@
 
 All notable changes to IPSART are documented here.
 
-## 0.1.0-dev
+## 0.1.0
 
 ### Architecture & API
 - Migrated the global `v0.01` functions into the `+ipsart` package namespace (`PascalCase` classes, `lowerCamelCase` functions) with zero specialist MATLAB toolbox dependencies and full GNU Octave compatibility.
